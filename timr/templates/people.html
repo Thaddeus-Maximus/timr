@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Who's working?{% endblock %}
+{% block main %}
+<section class="card narrow center">
+  <p class="eyebrow">timr</p>
+  <h1>Who's working?</h1>
+  <p class="muted">Pick a person. This browser will remember the choice; no sign-in needed.</p>
+  <div class="people">
+    {% for name in people %}
+      <button type="button" class="person" data-user="{{ name }}">{{ name }}</button>
+    {% else %}
+      <p class="empty">No people yet. Add a .md file named after each person in the data root.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

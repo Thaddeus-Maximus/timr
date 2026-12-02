@@ -1,0 +1,251 @@
+"""`timr <command>`, run from inside the data root (spec §7)."""
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from . import __version__, config
+from .api import Timer
+from .model import duration_text
+from .parse import parse_when
+from .paths import data_root, users
+from .writes import WriteError, add as write_add, edit as write_edit, mark as write_mark, \
+    start as write_start, stop as write_stop
+
+
+def _root(args) -> Path:
+    return data_root(args.root)
+
+
+def _user(args) -> str:
+    u = getattr(args, "user", None) or ""
+    root = _root(args)
+    if not u:
+        u = config.load(root).get("user", "") or ""
+    if not u:
+        names = users(root)
+        if len(names) == 1:
+            return names[0]
+        raise WriteError("pick a person with -u (or set `user:` in timr.yaml)")
+    return u
+
+
+def _timer(args, require_user: bool = True) -> Timer:
+    return Timer(_root(args), _user(args) if require_user else None)
+
+
+def _stamp(s: str | None) -> str:
+    if not s:
+        return "            "
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M").strftime("%d %b %H:%M")
+
+
+def _print_entries(rows: list[dict]) -> None:
+    for e in rows:
+        end = _stamp(e["end"]) if e["end"] else "          "
+        flag = "" if e["status"] == "pending" else f" #{e['status']}"
+        print(f"{e['ref']:<16} {_stamp(e['start'])} - {end}  "
+              f"{e['duration']:>7}  {e['job']:<20} {flag}  {e['description']}")
+
+
+def cmd_start(args):
+    at = parse_when(args.at) if args.at else None
+    if args.at and at is None:
+        raise WriteError(f"can't read --at: {args.at!r}")
+    ref, _ = write_start(_root(args), _user(args), args.job, " ".join(args.description), at=at)
+    print(f"{_user(args)} started {ref}: {args.job}" +
+          (" - " + " ".join(args.description) if args.description else ""))
+    return 0
+
+
+def cmd_stop(args):
+    at = parse_when(args.at) if args.at else None
+    if args.at and at is None:
+        raise WriteError(f"can't read --at: {args.at!r}")
+    e = write_stop(_root(args), _user(args), at=at)
+    print(f"{_user(args)} stopped {e.ref}: {e.job} - {e.duration()}")
+    return 0
+
+
+def cmd_list(args):
+    t = _timer(args)
+    rows = t.entries(job=args.job, status=args.status, limit=args.limit)
+    print(f"--- {t.user} ---")
+    _print_entries(rows)
+    if not rows:
+        return 0
+    if args.limit:
+        shown = sum(r["minutes"] or 0 for r in rows)
+        print(f"\n  shown: {len(rows)} entries, "
+              f"{duration_text(shown, t.rounding)}")
+        return 0
+    print()
+    days = t.by_day(args.status)
+    for d in days:
+        print(f"  {d['day']}  {d['duration']:>8}  ({d['count']} entries)")
+    print()
+    for r in t.totals(args.status):
+        print(f"  {r['job']:<24} {r['duration']:>8}  ({r['count']} entries)")
+    total = sum(d["minutes"] for d in days)
+    print(f"  {'TOTAL':<24} {duration_text(total, t.rounding):>8}")
+    return 0
+
+
+def cmd_status(args):
+    t = _timer(args)
+    e = t.open_entry()
+    if e:
+        start = datetime.strptime(e["start"], "%Y-%m-%dT%H:%M")
+        elapsed = datetime.now() - start
+        h, m = divmod(int(elapsed.total_seconds() // 60), 60)
+        print(f"{t.user} running {e['ref']}: {e['job']} - {e['description']} ({h}h {m}m so far)")
+    else:
+        print(f"no timer running for {t.user}")
+    print(t.summary_text())
+    return 0
+
+
+def _cmd_mark(args, status):
+    e = write_mark(_root(args), _user(args), args.ref, status)
+    print(f"{e.ref}: {e.job} → {status}")
+    return 0
+
+
+def cmd_bill(args):
+    return _cmd_mark(args, "billed")
+
+
+def cmd_eat(args):
+    return _cmd_mark(args, "ate")
+
+
+def cmd_pending(args):
+    return _cmd_mark(args, "pending")
+
+
+def cmd_edit(args):
+    e = write_edit(_root(args), _user(args), args.ref, job=args.job,
+                   description=args.description, start=args.start, end=args.end,
+                   status=args.status)
+    print(f"{e.ref}: {e.job} - {e.description or '(no description)'} [{e.status}]")
+    return 0
+
+
+def cmd_add(args):
+    ref, _ = write_add(_root(args), _user(args), args.job, " ".join(args.description),
+                       args.start, args.end, status=args.status)
+    print(f"added {ref} for {_user(args)}")
+    return 0
+
+
+def cmd_index(args):
+    t = _timer(args, require_user=False)
+    print(t.summary_text() or "no entries yet")
+    if t.warnings():
+        print("run `timr lint` for details")
+    return 0
+
+
+def cmd_lint(args):
+    rows = _timer(args, require_user=False).warnings(include_info=args.all)
+    for w in rows:
+        print(f"{w['ref']} {w['code']} {w['message']}")
+    return 1 if any(w["severity"] == "error" for w in rows) else 0
+
+
+def cmd_people(args):
+    names = users(_root(args))
+    for name in names:
+        print(name)
+    if not names:
+        print("no people yet")
+    return 0
+
+
+def cmd_server(args):
+    from .server import run
+    return run(_root(args), host=args.host, port=args.port)
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(prog="timr", description="Time tracking in plain Markdown files.")
+    ap.add_argument("--version", action="version", version=f"timr {__version__}")
+    ap.add_argument("--root", help="data root (default: current directory)")
+    ap.add_argument("-u", "--user", default=argparse.SUPPRESS,
+                    help="person whose file to use (also accepted after the command)")
+    person = argparse.ArgumentParser(add_help=False)
+    person.add_argument("-u", "--user", default=argparse.SUPPRESS,
+                        help="person whose file to use")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("start", parents=[person], help="start a timer for a job")
+    p.add_argument("job", help="job code, e.g. THF/SSACT")
+    p.add_argument("description", nargs="*")
+    p.add_argument("--at", help="start then instead of now")
+    p.set_defaults(fn=cmd_start)
+
+    p = sub.add_parser("stop", parents=[person], help="stop the running timer")
+    p.add_argument("--at", help="stop then instead of now")
+    p.set_defaults(fn=cmd_stop)
+
+    p = sub.add_parser("list", parents=[person], help="list entries with totals by day and job")
+    p.add_argument("--job")
+    p.add_argument("--status", choices=("pending", "billed", "ate", "all"), default="all")
+    p.add_argument("--limit", type=int)
+    p.set_defaults(fn=cmd_list)
+
+    p = sub.add_parser("status", parents=[person], help="show the running timer and totals")
+    p.set_defaults(fn=cmd_status)
+
+    for name, status, helptext in (
+        ("bill", "billed", "mark an entry billed"),
+        ("eat", "ate", "mark an entry as eaten (worked, not billed)"),
+        ("pending", "pending", "clear an entry's status"),
+    ):
+        p = sub.add_parser(name, parents=[person], help=helptext)
+        p.add_argument("ref", help="e.g. Thad.md:3 (or 3 for your own file)")
+        p.set_defaults(fn=(lambda s: lambda a: _cmd_mark(a, s))(status))
+
+    p = sub.add_parser("edit", parents=[person], help="edit one entry")
+    p.add_argument("ref")
+    p.add_argument("--job")
+    p.add_argument("--description")
+    p.add_argument("--start", help="new start; a time like 09:30 keeps the day")
+    p.add_argument("--end", help="new end; '' makes it a running entry")
+    p.add_argument("--status", choices=("pending", "billed", "ate"))
+    p.set_defaults(fn=cmd_edit)
+
+    p = sub.add_parser("add", parents=[person], help="add a completed entry by hand")
+    p.add_argument("job")
+    p.add_argument("description", nargs="*")
+    p.add_argument("--start", required=True)
+    p.add_argument("--end", required=True)
+    p.add_argument("--status", choices=("pending", "billed", "ate"), default="pending")
+    p.set_defaults(fn=cmd_add)
+
+    sub.add_parser("people", help="list the people with time files").set_defaults(fn=cmd_people)
+    sub.add_parser("index", help="rebuild the index and summarize").set_defaults(fn=cmd_index)
+    p = sub.add_parser("lint", help="print warnings as file:line code message")
+    p.add_argument("--all", action="store_true")
+    p.set_defaults(fn=cmd_lint)
+
+    p = sub.add_parser("server", help="run the web UI")
+    p.add_argument("--port", type=int, default=8716)
+    p.add_argument("--host", default="127.0.0.1")
+    p.set_defaults(fn=cmd_server)
+
+    args = ap.parse_args(argv)
+    try:
+        return args.fn(args)
+    except (WriteError, ValueError) as e:
+        print(f"timr: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

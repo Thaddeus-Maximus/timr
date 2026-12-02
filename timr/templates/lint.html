@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Lint{% endblock %}
+{% block main %}
+<section class="card">
+  <h2>Lint</h2>
+  <p class="muted">Warnings come from lines timr couldn't read. The rest of each file is still used.</p>
+  <table>
+    <thead><tr><th>Line</th><th>Severity</th><th>Code</th><th>Message</th></tr></thead>
+    <tbody>{% for w in rows %}
+      <tr><td class="mono">{{ w.ref }}</td><td><span class="tag {{ 'error' if w.severity == 'error' else 'pending' }}">{{ w.severity }}</span></td>
+        <td class="mono">{{ w.code }}</td><td>{{ w.message }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">Nothing to report.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

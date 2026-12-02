@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f6b3a">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>{% block title %}timr{% endblock %} · timr</title>
+<link rel="stylesheet" href="{{ static('app.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">timr</a>
+  <nav>
+    {% if user %}
+      <a href="/" data-match="/">Timer</a>
+      <a href="/entries" data-match="/entries">Entries</a>
+      <a href="/lint" data-match="/lint">Lint{% if warnings %} <span class="count">{{ warnings }}</span>{% endif %}</a>
+    {% endif %}
+    <a class="who" href="/people" title="Switch person">{{ user or 'Choose person' }} ⇄</a>
+  </nav>
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+<script src="{{ static('app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

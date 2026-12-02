@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Entries · {{ user }}{% endblock %}
+{% block main %}
+<section class="card">
+  <div class="titlebar"><h2>{{ user }} · Entries</h2><a class="btn" href="/">← Timer</a></div>
+  <form method="get" action="/entries" class="filters row">
+    <label>Job <input name="job" list="jobs" value="{{ job }}" placeholder="all"></label>
+    <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
+    <label>Status
+      <select name="status">
+        {% for s in ['all', 'pending', 'billed', 'ate'] %}
+        <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn">Filter</button>
+  </form>
+  <table>
+    <thead><tr><th>Ref</th><th>Day</th><th>When</th><th>Time</th><th>Job</th><th>Status</th><th>Description</th><th></th></tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr>
+        <td class="mono"><a href="/edit/{{ e.line }}">{{ e.ref }}</a></td>
+        <td>{{ e.day }}</td>
+        <td class="mono">{{ e.start[11:] }}</td>
+        <td class="mono">{{ e.duration }}</td>
+        <td>{{ e.job }}</td>
+        <td><span class="tag {{ e.status }}">{{ e.status if e.status != 'pending' else '-' }}</span></td>
+        <td>{{ e.description }}</td>
+        <td class="actions">
+          <form method="post" action="/mark"><input type="hidden" name="next" value="/entries{% if job or status != 'all' %}?job={{ job|q }}&status={{ status|q }}{% endif %}">
+            <input type="hidden" name="ref" value="{{ e.ref }}">
+            <button name="status" value="billed" class="mini" title="mark billed">$b</button>
+            <button name="status" value="ate" class="mini" title="mark ate">$x</button>
+            <button name="status" value="pending" class="mini" title="clear status">$?</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="8" class="empty">No entries.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card totals">
+  <div class="cols">
+    <div>
+      <h2>By day</h2>
+      <table><tbody>{% for d in by_day %}
+        <tr><td>{{ d.day }}</td><td class="mono">{{ d.duration }}</td><td class="muted">{{ d.count }}</td></tr>
+      {% else %}<tr><td class="empty">none</td></tr>{% endfor %}</tbody></table>
+    </div>
+    <div>
+      <h2>By job</h2>
+      <table><tbody>{% for r in totals %}
+        <tr><td>{{ r.job }}</td><td class="mono">{{ r.duration }}</td><td class="muted">{{ r.count }}</td></tr>
+      {% else %}<tr><td class="empty">none</td></tr>{% endfor %}</tbody></table>
+    </div>
+  </div>
+  <p class="grand">Total <b>{{ summary.total }}</b></p>
+</section>
+{% endblock %}

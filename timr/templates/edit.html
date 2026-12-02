@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ e.ref }}{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h2>Edit {{ e.ref }}</h2>
+  <form method="post" action="/edit/{{ e.line }}" class="stack">
+    <label>Job <input name="job" list="jobs" value="{{ e.job }}" required></label>
+    <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
+    <label>Description <input name="description" value="{{ e.description }}"></label>
+    <label>Start <input type="datetime-local" step="60" name="start" value="{{ e.start }}" required></label>
+    <label>End <input type="datetime-local" step="60" name="end" value="{{ e.end or '' }}" title="blank = still running"></label>
+    <label>Status
+      <select name="status">
+        {% for s in ['pending', 'billed', 'ate'] %}
+        <option value="{{ s }}" {% if e.status == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="row"><button type="submit" class="btn primary">Save</button>
+      <a class="btn" href="/entries">Cancel</a></div>
+  </form>
+  <p class="muted mono">{{ e.raw }}</p>
+</section>
+{% endblock %}

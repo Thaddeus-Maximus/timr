@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Timer · {{ user }}{% endblock %}
+{% block main %}
+<section class="card status" id="status" data-open="{{ open.line if open else '' }}" data-user="{{ user }}">
+  <p class="who-label">{{ user }}</p>
+  {% if open %}
+    <p class="eyebrow">Running now</p>
+    <h1>{{ open.job }}</h1>
+    <p class="desc">{{ open.description or 'No description' }}</p>
+    <p class="elapsed" data-start="{{ open.start }}">since {{ open.start|replace('T', ' ') }}</p>
+    <form method="post" action="/stop" class="row">
+      <input type="hidden" name="next" value="/">
+      <button type="submit" class="btn primary wide">Stop timer</button>
+    </form>
+    <form method="post" action="/stop" class="row subtle">
+      <input type="hidden" name="next" value="/">
+      <label>Stop at <input type="datetime-local" name="at" step="60"></label>
+      <button type="submit" class="btn">Stop at…</button>
+    </form>
+  {% else %}
+    <p class="eyebrow">No timer running</p>
+    <h1>Start tracking</h1>
+    <form method="post" action="/start" class="stack">
+      <input type="hidden" name="next" value="/">
+      <label>Job <input name="job" list="jobs" placeholder="THF/SSACT" required autofocus></label>
+      <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
+      <label>Description <input name="description" placeholder="what you worked on"></label>
+      <label>Start at <input type="datetime-local" name="at" step="60" title="blank = now"></label>
+      <button type="submit" class="btn primary wide">Start timer</button>
+    </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Totals</h2>
+  <div class="chips">
+    <span class="chip">All <b>{{ summary.total }}</b></span>
+    <span class="chip billed">Billed <b>{{ summary.billed }}</b></span>
+    <span class="chip ate">Ate <b>{{ summary.ate }}</b></span>
+    <span class="chip pending">Pending <b>{{ summary.pending }}</b></span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="titlebar"><h2>Recent</h2><a class="btn" href="/entries">All entries →</a></div>
+  <table>
+    <thead><tr><th>Ref</th><th>When</th><th>Time</th><th>Job</th><th>Status</th><th>Description</th><th></th></tr></thead>
+    <tbody>
+    {% for e in recent %}
+      <tr>
+        <td class="mono"><a href="/edit/{{ e.line }}">{{ e.ref }}</a></td>
+        <td>{{ e.day }}</td>
+        <td class="mono">{{ e.start[11:] }}{% if e.end %}-{{ e.end[11:] }}{% else %}-{% endif %}</td>
+        <td>{{ e.job }}</td>
+        <td><span class="tag {{ e.status }}">{{ e.status if e.status != 'pending' else '-' }}</span></td>
+        <td>{{ e.description }}</td>
+        <td class="actions">
+          <form method="post" action="/mark"><input type="hidden" name="next" value="/">
+            <input type="hidden" name="ref" value="{{ e.ref }}">
+            <button name="status" value="billed" class="mini" title="mark billed">$b</button>
+            <button name="status" value="ate" class="mini" title="mark ate">$x</button>
+            <button name="status" value="pending" class="mini" title="clear status">$?</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="empty">No entries yet. Start a timer above.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Hours by job</h2>
+  <table>
+    <tbody>{% for r in totals %}
+      <tr><td>{{ r.job }}</td><td class="mono">{{ r.duration }}</td><td class="muted">{{ r.count }} entries</td></tr>
+    {% else %}<tr><td class="empty">No completed entries yet.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

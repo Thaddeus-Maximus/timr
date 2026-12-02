@@ -1,0 +1,57 @@
+from timr.api import Timer
+
+
+def test_summary_and_totals(seeded):
+    t = Timer(seeded, "Thad")
+    s = t.summary()
+    assert s["entries"] == 3
+    assert s["total"] == "2h 30m"
+    assert s["billed"] == "1h"
+    assert s["ate"] == "30m"
+    assert s["pending"] == "1h"
+
+    totals = {r["job"]: r["minutes"] for r in t.totals()}
+    assert totals["THF"] == 120          # child rolls up into the parent
+    assert totals["THF/SSACT"] == 60
+    assert totals["OTHER"] == 30
+
+    days = {d["day"]: d["minutes"] for d in t.by_day()}
+    assert days == {"2026-12-01": 120, "2026-12-02": 30}
+    assert t.jobs() == ["OTHER", "THF", "THF/SSACT"]
+    assert t.entry("Thad.md:1")["job"] == "THF"
+
+
+def test_people_are_separate(seeded):
+    assert Timer(seeded).users() == ["Noah", "Thad"]
+    thad = Timer(seeded, "Thad")
+    noah = thad.for_user("Noah")
+    assert thad.summary()["entries"] == 3
+    assert noah.summary()["entries"] == 1
+    assert noah.entries()[0]["user"] == "Noah"
+    assert thad.summary_text().startswith("Thad:")
+
+
+def test_filters_and_recent(seeded):
+    t = Timer(seeded, "Thad")
+    assert len(t.entries(status="billed")) == 1
+    assert len(t.entries(job="THF")) == 2
+    assert t.recent(1)[0]["job"] == "OTHER"
+
+
+def test_open_entry_and_warnings(root):
+    (root / "Thad.md").write_text(
+        "@2026-12-02 09:00- THF - running\n"
+        "@2026-12-02 09:00-99:00 THF - broken\n", encoding="utf-8")
+    t = Timer(root, "Thad")
+    assert t.open_entry()["description"] == "running"
+    assert any(w["code"] == "bad-time" and w["path"] == "Thad.md" for w in t.warnings())
+    assert "1 running" in t.summary_text()
+    assert Timer(root, "Noah").open_entry() is None
+
+
+def test_rounding_is_display_only(root):
+    (root / "timr.yaml").write_text("round: 15\n", encoding="utf-8")
+    (root / "Thad.md").write_text("@2026-12-02 09:00-09:07 THF - short\n", encoding="utf-8")
+    t = Timer(root, "Thad")
+    assert t.entries()[0]["minutes"] == 7
+    assert t.entries()[0]["duration"] == "15m"
