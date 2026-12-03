@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}New fixed bid{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h2>New fixed bid</h2>
+  <p class="muted">Creates a draft bill with the agreed price as one line. Pending hours on this job code are attached at $0/hr and hidden on the invoice.</p>
+  <form method="post" action="/bills/new-fixed" class="stack">
+    <label>Client <select name="client" required><option value="">choose...</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select></label>
+    <label>Job code <input name="job" placeholder="THF/FIXED-2026" required></label>
+    <label>Description <input name="description" placeholder="Fixed bid - Phase 1"></label>
+    <div class="row">
+      <label>Total <input name="total" type="number" step="0.01" required></label>
+      <label>Deposit <input name="deposit" type="number" step="0.01" value="0"></label>
+    </div>
+    <div class="row">
+      <label>Issued <input name="issued" type="date" value="{{ now().date() }}"></label>
+      <label>Terms <input name="terms" placeholder="net30 (client default)"></label>
+    </div>
+    <label>Notes <textarea name="notes" rows="2"></textarea></label>
+    <div class="row"><button class="btn primary" type="submit">Create draft</button><a class="btn" href="/bills">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

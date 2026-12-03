@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ bill.number }}{% endblock %}
+{% block main %}
+<section class="card">
+  <h2>Edit {{ bill.number }} (draft)</h2>
+  <form method="post" action="/bills/{{ bill.number|q }}/edit" class="stack">
+    <div class="row">
+      <label>Client <select name="client">{% for c in clients %}<option value="{{ c.id }}" {% if c.id == bill.client %}selected{% endif %}>{{ c.name or c.id }}</option>{% endfor %}</select></label>
+      <label>Issued <input name="issued" type="date" value="{{ bill.issued }}"></label>
+      <label>Terms <input name="terms" value="{{ bill.terms }}" placeholder="net30"></label>
+    </div>
+    <table id="lines">
+      <thead><tr><th>Kind</th><th>Description</th><th>Job</th><th>Hours</th><th>Rate</th><th>Qty</th><th>Unit price</th><th>Markup %</th><th>Miles</th><th>Amount</th><th>Show</th></tr></thead>
+      <tbody>
+      {% for l in bill.lines %}
+        <tr class="line-row">
+          <td><select name="kind"><option value="item" {% if l.kind == 'item' %}selected{% endif %}>item</option><option value="hours" {% if l.kind == 'hours' %}selected{% endif %}>hours</option><option value="mileage" {% if l.kind == 'mileage' %}selected{% endif %}>mileage</option><option value="credit" {% if l.kind == 'credit' %}selected{% endif %}>credit</option></select></td>
+          <td><input name="description" value="{{ l.description }}" size="22"></td>
+          <td><input name="job" value="{{ l.job }}" size="12"></td>
+          <td><input name="hours" value="{{ l.hours or '' }}" size="6"></td>
+          <td><input name="rate" value="{{ l.rate or '' }}" size="7"></td>
+          <td><input name="qty" value="{{ l.qty or '' }}" size="5"></td>
+          <td><input name="unit_price" value="{{ l.unit_price or '' }}" size="8"></td>
+          <td><input name="markup" value="{{ l.markup or '' }}" size="5"></td>
+          <td><input name="miles" value="{{ l.miles or '' }}" size="6"></td>
+          <td><input name="amount" value="{{ l.amount or '' }}" size="8"></td>
+          <td class="center"><input type="hidden" name="show" value="0"><input type="checkbox" name="show" value="1" {% if l.show is not defined or l.show %}checked{% endif %} title="Show on invoice"></td>
+        </tr>
+      {% endfor %}
+      <tr class="line-row">
+        <td><select name="kind"><option value="item">item</option><option value="hours">hours</option><option value="mileage">mileage</option><option value="credit">credit</option></select></td>
+        <td><input name="description" size="22"></td><td><input name="job" size="12"></td><td><input name="hours" size="6"></td><td><input name="rate" size="7"></td>
+        <td><input name="qty" size="5"></td><td><input name="unit_price" size="8"></td><td><input name="markup" size="5"></td>
+        <td><input name="miles" size="6"></td><td><input name="amount" size="8"></td>
+        <td class="center"><input type="hidden" name="show" value="0"><input type="checkbox" name="show" value="1" checked title="Show on invoice"></td>
+      </tr>
+      </tbody>
+    </table>
+    <button type="button" class="btn" id="add-line">+ Add line</button>
+    <label>Notes <textarea name="notes" rows="3">{{ bill.notes }}</textarea></label>
+    <div class="row"><button class="btn primary" type="submit">Save draft</button><a class="btn" href="/bills/{{ bill.number|q }}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.getElementById("add-line").addEventListener("click", function () {
+    var body = document.querySelector("#lines tbody");
+    var row = body.querySelector(".line-row").cloneNode(true);
+    row.querySelectorAll("input,select").forEach(function (el) { el.value = ""; });
+    body.appendChild(row);
+  });
+</script>
+{% endblock %}

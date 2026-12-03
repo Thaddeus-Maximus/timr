@@ -38,6 +38,14 @@ def test_filters_and_recent(seeded):
     assert t.recent(1)[0]["job"] == "OTHER"
 
 
+def test_search_and_sort(seeded):
+    t = Timer(seeded, "Thad")
+    assert [e["job"] for e in t.entries(q="subactor")] == ["THF/SSACT"]
+    assert [e["job"] for e in t.entries(q="THF")] == ["THF", "THF/SSACT"]
+    assert [e["job"] for e in t.entries(sort="job", desc=True)] == ["THF/SSACT", "THF", "OTHER"]
+    assert [e["job"] for e in t.entries(sort="duration", desc=True)] == ["THF", "THF/SSACT", "OTHER"]
+
+
 def test_open_entry_and_warnings(root):
     (root / "Thad.md").write_text(
         "@2026-12-02 09:00- THF - running\n"

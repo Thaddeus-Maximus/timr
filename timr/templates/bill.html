@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ bill.number }}{% endblock %}
+{% block main %}
+<section class="card">
+  <div class="titlebar"><h1>{{ bill.number }}</h1><span class="tag {{ 'billed' if bill.status == 'paid' else bill.status }}">{{ bill.status }}</span></div>
+  <p class="muted">Issued {{ bill.issued }} · Due {{ bill.due }} · Terms {{ bill.terms }}</p>
+  <div class="cols">
+    <div><h2>From</h2><p>{{ bill.sender_snapshot.name }}<br>{{ bill.sender_snapshot.address|default('')|replace('\n','<br>')|safe }}<br>{{ bill.sender_snapshot.email|default('') }}</p></div>
+    <div><h2>Bill to</h2><p>{{ bill.client_snapshot.name }}<br>{{ bill.client_snapshot.address|default('')|replace('\n','<br>')|safe }}<br>{{ bill.client_snapshot.contact|default('') }} {{ bill.client_snapshot.email|default('') }}</p></div>
+  </div>
+  <table>
+    <thead><tr><th>Description</th><th>Qty / Hours</th><th>Rate</th><th>Amount</th></tr></thead>
+    <tbody>{% for l in bill.lines %}
+      <tr><td>{{ l.description or l.job or l.kind }}{% if l.show is defined and not l.show %} <span class="muted">(not on invoice)</span>{% endif %}</td><td class="mono">{% if l.kind == 'hours' %}{{ l.hours }}{% elif l.kind == 'mileage' %}{{ l.miles }} mi{% else %}{{ l.qty }}{% endif %}</td>
+        <td class="mono">${{ '%.2f'|format(l.rate if l.kind in ('hours','mileage') else l.unit_price or 0) }}</td>
+        <td class="mono">${{ '%.2f'|format(l.amount or 0) }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No lines yet.</td></tr>{% endfor %}</tbody>
+  </table>
+  <div class="totals">
+    <p>Subtotal <b>${{ '%.2f'|format(bill.subtotal or 0) }}</b> · Paid <b>${{ '%.2f'|format(bill.paid or 0) }}</b> · Balance <b>${{ '%.2f'|format(bill.balance or 0) }}</b></p>
+  </div>
+  {% if bill.payments %}
+    <h2>Payments</h2>
+    <table><tbody>{% for p in bill.payments %}
+      <tr><td>{{ p.date }}</td><td>${{ '%.2f'|format(p.amount or 0) }}</td><td>{{ p.method }}</td><td>{{ p.note }}</td></tr>
+    {% endfor %}</tbody></table>
+  {% endif %}
+  {% if bill.notes %}<h2>Notes</h2><p>{{ bill.notes }}</p>{% endif %}
+  <div class="row" style="margin-top:16px">
+    <a class="btn primary" href="/bills/{{ bill.number|q }}/pdf">Download PDF</a>
+    {% if bill.status == 'draft' %}
+      <a class="btn" href="/bills/{{ bill.number|q }}/edit">Edit</a>
+      <form method="post" action="/bills/{{ bill.number|q }}/send"><button class="btn primary" type="submit">Send bill</button></form>
+      <form method="post" action="/bills/{{ bill.number|q }}/delete" onsubmit="return confirm('Delete this draft bill?');"><button class="btn danger" type="submit">Delete draft</button></form>
+    {% else %}
+      <form method="post" action="/bills/{{ bill.number|q }}/payment" class="row">
+        <label>Amount <input name="amount" type="number" step="0.01" required></label>
+        <label>Date <input name="date" type="date" value="{{ now().date() }}"></label>
+        <label>Method <input name="method" placeholder="check, ACH..."></label>
+        <button class="btn" type="submit">Record payment</button>
+      </form>
+      {% if bill.status != 'void' %}<form method="post" action="/bills/{{ bill.number|q }}/void"><button class="btn" type="submit">Void</button></form>{% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -120,7 +120,7 @@ def stop(root: Path, user: str, at: datetime | None = None,
     if at.date() < e.day:
         raise WriteError("stop time is before the start time")
     lines[line - 1] = format_line(e.day, e.start.time().replace(second=0, microsecond=0),
-                                  end, e.job, e.description, e.status)
+                                  end, e.job, e.description, e.status, e.bill)
     write_lines(path, lines)
     entries, _ = parse_text("\n".join(lines), path.name, user)
     return next(x for x in entries if x.line == line)
@@ -135,7 +135,8 @@ def mark(root: Path, user: str, ref: str, status: str) -> Entry:
     e = _entry_at(lines, path, user, line)
     lines[line - 1] = format_line(e.day, e.start.time().replace(second=0, microsecond=0),
                                   e.end.time().replace(second=0, microsecond=0) if e.end else None,
-                                  e.job, e.description, status)
+                                  e.job, e.description, status,
+                                  "" if status in ("pending", "ate") else e.bill)
     write_lines(path, lines)
     updated, _ = parse_text("\n".join(lines), path.name, user)
     return next(x for x in updated if x.line == line)
@@ -167,7 +168,8 @@ def edit(root: Path, user: str, ref: str, *, job: str | None = None,
                 raise WriteError(f"can't read end time: {end!r}")
     lines[line - 1] = format_line(new_start.date(), new_start.time().replace(second=0, microsecond=0),
                                   new_end.time().replace(second=0, microsecond=0) if new_end else None,
-                                  new_job, new_desc, new_status)
+                                  new_job, new_desc, new_status,
+                                  "" if new_status in ("pending", "ate") else e.bill)
     write_lines(path, lines)
     updated, _ = parse_text("\n".join(lines), path.name, user)
     return next(x for x in updated if x.line == line)

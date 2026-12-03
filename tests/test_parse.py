@@ -55,6 +55,16 @@ def test_both_status_tags_warn():
     assert any(w.code == "both-status" for w in ws)
 
 
+def test_bill_marker_in_file():
+    line = "@2026-12-02 09:00-10:00 THF - work #billed [bill: INV-2000]"
+    e, ws = parse_line(line, "Thad.md", 1, "Thad")
+    assert not ws
+    assert e.bill == "INV-2000" and e.status == "billed"
+    assert e.description == "work"
+    assert format_line(e.day, time(9, 0), time(10, 0), "THF", "work",
+                       "billed", "INV-2000") == line
+
+
 def test_format_roundtrip():
     line = format_line(date(2026, 12, 2), time(9, 0), time(11, 30), "THF/SSACT",
                        "reviewed the lease", "ate")

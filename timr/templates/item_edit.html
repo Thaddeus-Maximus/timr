@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ 'New item' if new else 'Edit item' }}{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h2>{{ 'New item' if new else 'Edit ' ~ (item.description or item.id) }}</h2>
+  <form method="post" action="{{ '/items/new' if new else '/items/' ~ item.id|q ~ '/edit' }}" enctype="multipart/form-data" class="stack">
+    <div class="row">
+      <label>Date <input name="date" type="date" value="{{ item.date or now().date() }}" required></label>
+      <label>Status <select name="status">{% for s in ['pending','billed','ate'] %}<option value="{{ s }}" {% if item.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    </div>
+    <label>Description <input name="description" value="{{ item.description or '' }}" required></label>
+    <label>Vendor / payee <input name="vendor" value="{{ item.vendor or '' }}"></label>
+    <div class="row">
+      <label>Client <select name="client"><option value="">none</option>{% for c in clients %}<option value="{{ c.id }}" {% if c.id == item.client %}selected{% endif %}>{{ c.name or c.id }}</option>{% endfor %}</select></label>
+      <label>Job <input name="job" value="{{ item.job or '' }}"></label>
+    </div>
+    <div class="row">
+      <label>Amount <input name="amount" type="number" step="0.01" value="{{ item.amount or 0 }}"></label>
+      <label>Markup % <input name="markup" type="number" step="0.01" value="{{ item.markup or '' }}" placeholder="client default"></label>
+    </div>
+    <label>Receipt <input type="file" name="receipt" accept="image/*,.pdf"></label>
+    {% if item.receipt %}<p class="muted">Current receipt: <a href="/items/{{ item.id|q }}/receipt">{{ item.receipt }}</a></p>{% endif %}
+    <label>Notes <textarea name="notes" rows="3">{{ item.body or '' }}</textarea></label>
+    <div class="row"><button class="btn primary" type="submit">Save</button><a class="btn" href="/items">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

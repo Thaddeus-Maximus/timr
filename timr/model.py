@@ -38,6 +38,7 @@ class Entry:
     description: str
     status: str                  # pending | billed | ate
     raw: str
+    bill: str = ""               # bill id from a [bill: INV-...] marker
 
     @property
     def ref(self) -> str:

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Bills{% endblock %}
+{% block main %}
+<section class="card">
+  <div class="titlebar"><h2>Bills</h2><a class="btn primary" href="/bills/new-fixed">+ Fixed bid</a></div>
+  <form method="get" action="/bills" class="filters row">
+    <label>Client <select name="client"><option value="">all</option>{% for c in clients %}<option value="{{ c.id }}" {% if client == c.id %}selected{% endif %}>{{ c.name or c.id }}</option>{% endfor %}</select></label>
+    <label>Status <select name="status">{% for s in ['all','draft','sent','paid','void'] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <button type="submit" class="btn">Filter</button>
+  </form>
+  <table>
+    <thead><tr><th>Number</th><th>Client</th><th>Status</th><th>Issued</th><th>Due</th><th>Subtotal</th><th>Paid</th><th>Balance</th></tr></thead>
+    <tbody>{% for b in bills %}
+      <tr>
+        <td class="mono"><a href="/bills/{{ b.number|q }}">{{ b.number }}</a></td>
+        <td>{{ b.client }}</td>
+        <td><span class="tag {{ 'billed' if b.status == 'paid' else b.status }}">{{ b.status }}</span></td>
+        <td>{{ b.issued }}</td><td>{{ b.due }}</td>
+        <td class="mono">${{ '%.2f'|format(b.subtotal or 0) }}</td>
+        <td class="mono">${{ '%.2f'|format(b.paid or 0) }}</td>
+        <td class="mono"><b>${{ '%.2f'|format(b.balance or 0) }}</b></td>
+      </tr>
+    {% else %}<tr><td colspan="8" class="empty">No bills yet. Select entries or items and choose "Bill selected".</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>Outstanding by client</h2>
+  <table><thead><tr><th>Client</th><th>Bills</th><th>Balance</th><th>Oldest due</th></tr></thead>
+    <tbody>{% for a in aging %}
+      <tr><td>{{ a.client }}</td><td>{{ a.n }}</td><td class="mono">${{ '%.2f'|format(a.due or 0) }}</td><td>{{ a.oldest }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">Nothing outstanding.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

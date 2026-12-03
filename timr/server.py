@@ -3,24 +3,29 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import re
 import sys
+import tempfile
 import threading
+import time
 import traceback
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from . import backup, billing, pdf as pdf_mod, writes_billing
 from .api import Timer
 from .paths import STATE_DIR
-from .writes import WriteError, edit as write_edit, mark as write_mark, \
+from .writes import WriteError, add as write_add, edit as write_edit, mark as write_mark, \
     start as write_start, stop as write_stop
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "timr_user"
+MAX_UPLOAD = 100 * 1024 * 1024   # zip imports; ordinary forms stay at 1 MB below
 
 
 class Redirect(Exception):
@@ -80,8 +85,14 @@ class App:
         self.env = Environment(loader=PackageLoader("timr", "templates"),
                                autoescape=select_autoescape(["html"]),
                                trim_blocks=True, lstrip_blocks=True)
-        self.env.globals.update(app=self, now=datetime.now, static=self.static_url)
+        self.env.globals.update(app=self, now=datetime.now, static=self.static_url,
+                                job_style=self.job_style)
         self.env.filters.update(q=lambda s: quote(str(s)))
+
+    def job_style(self, job: str) -> str:
+        """Inline CSS for a job chip, from the regex rules in timr.yaml."""
+        color = self.timer.config.job_color(job or "")
+        return f"color:{color};background-color:{color}1a;border-color:{color}66" if color else ""
 
     @staticmethod
     def static_url(rel: str) -> str:
@@ -98,12 +109,42 @@ class App:
         ("GET", r"/", "home"),
         ("GET", r"/people", "people"),
         ("GET", r"/entries", "entries"),
+        ("GET", r"/hours", "entries"),
         ("GET", r"/edit/(?P<line>\d+)", "edit"),
         ("POST", r"/edit/(?P<line>\d+)", "edit_save"),
         ("POST", r"/start", "start"),
+        ("POST", r"/add", "add"),
         ("POST", r"/stop", "stop"),
         ("POST", r"/mark", "mark"),
+        ("POST", r"/bulk-mark", "bulk_mark"),
+        ("GET", r"/bills", "bills"),
+        ("GET", r"/bills/new-fixed", "fixed_bid_form"),
+        ("POST", r"/bills/new-fixed", "fixed_bid_create"),
+        ("POST", r"/bills/new", "bill_new"),
+        ("GET", r"/bills/(?P<number>[^/]+)/edit", "bill_edit"),
+        ("POST", r"/bills/(?P<number>[^/]+)/edit", "bill_edit_save"),
+        ("POST", r"/bills/(?P<number>[^/]+)/send", "bill_send"),
+        ("POST", r"/bills/(?P<number>[^/]+)/void", "bill_void"),
+        ("POST", r"/bills/(?P<number>[^/]+)/delete", "bill_delete"),
+        ("POST", r"/bills/(?P<number>[^/]+)/payment", "bill_payment"),
+        ("GET", r"/bills/(?P<number>[^/]+)/pdf", "bill_pdf"),
+        ("GET", r"/bills/(?P<number>[^/]+)", "bill"),
+        ("GET", r"/clients", "clients"),
+        ("GET", r"/clients/new", "client_new"),
+        ("POST", r"/clients/new", "client_new_save"),
+        ("GET", r"/clients/(?P<cid>[^/]+)/edit", "client_edit"),
+        ("POST", r"/clients/(?P<cid>[^/]+)/edit", "client_edit_save"),
+        ("GET", r"/items", "items"),
+        ("GET", r"/items/new", "item_new"),
+        ("POST", r"/items/new", "item_new_save"),
+        ("POST", r"/items/mark", "items_mark"),
+        ("GET", r"/items/(?P<iid>[^/]+)/receipt", "item_receipt"),
+        ("GET", r"/items/(?P<iid>[^/]+)/edit", "item_edit"),
+        ("POST", r"/items/(?P<iid>[^/]+)/edit", "item_edit_save"),
         ("GET", r"/lint", "lint"),
+        ("GET", r"/backup", "backup"),
+        ("GET", r"/backup/export", "backup_export"),
+        ("POST", r"/backup/import", "backup_import"),
         ("GET", r"/api/status", "api_status"),
         ("GET", r"/manifest\.webmanifest", "manifest"),
     ]
@@ -129,13 +170,31 @@ class App:
         nxt = form.get("next", "/")
         return nxt if nxt.startswith("/") and not nxt.startswith("//") else "/"
 
+    @staticmethod
+    def _check_own(user: str, ref: str) -> None:
+        name = str(ref).split(":", 1)[0]
+        if name and Path(name).stem != user:
+            raise WriteError("that entry belongs to another person")
+
     # --- pages ----------------------------------------------------------------
     def r_home(self, query, user=None, **_):
         t = self._scoped(user)
         if t is None:
             return self.r_people(query)
-        return self.page("home.html", user=user, open=t.open_entry(), recent=t.recent(30),
-                         totals=t.totals(), summary=t.summary(), jobs=t.jobs(),
+        job, status = query.get("job", ""), query.get("status", "pending")
+        q = query.get("q", "")
+        rows = t.entries(job=job or None, status=status, q=q, newest=True)
+        items = self.timer.items(status if status != "all" else None)
+        if job:
+            items = [i for i in items if i["client"] == job or i["job"] == job]
+        if q:
+            needle = q.strip().lower()
+            items = [i for i in items if needle in
+                     f"{i['description']} {i['vendor']} {i['client']} {i['job']}".lower()]
+        return self.page("home.html", user=user, open=t.open_entry(), entries=rows, items=items,
+                         job=job, status=status, q=q, jobs=t.jobs(), clients=self.timer.clients(),
+                         back="/?" + urlencode({k: v for k, v in query.items() if v}),
+                         totals=t.totals(), summary=t.summary(),
                          warnings=len(t.warnings()))
 
     def r_people(self, query, **_):
@@ -147,8 +206,13 @@ class App:
         if t is None:
             raise Redirect("/people")
         job, status = query.get("job", ""), query.get("status", "all")
-        return self.page("entries.html", user=user, rows=t.entries(job=job or None, status=status),
-                         job=job, status=status, jobs=t.jobs(), by_day=t.by_day(status),
+        q = query.get("q", "")
+        return self.page("entries.html", user=user,
+                         rows=t.entries(job=job or None, status=status, q=q, newest=True),
+                         clients=self.timer.clients(),
+                         job=job, status=status, q=q,
+                         back="/entries?" + urlencode({k: v for k, v in query.items() if v}),
+                         jobs=t.jobs(), by_day=t.by_day(status),
                          totals=t.totals(status), summary=t.summary(),
                          warnings=len(t.warnings()))
 
@@ -178,6 +242,16 @@ class App:
         self.timer.refresh()
         raise Redirect(self._back(form))
 
+    def r_add(self, form, user=None, **_):
+        """Record a complete, back-dated event in one go."""
+        if self._scoped(user) is None:
+            raise Redirect("/people")
+        write_add(self.timer.root, user, form.get("job", ""), form.get("description", ""),
+                  form.get("at") or form.get("start", ""), form.get("end", ""),
+                  status=form.get("status", "pending"))
+        self.timer.refresh()
+        raise Redirect(self._back(form))
+
     def r_stop(self, form, user=None, **_):
         if self._scoped(user) is None:
             raise Redirect("/people")
@@ -189,14 +263,283 @@ class App:
     def r_mark(self, form, user=None, **_):
         if self._scoped(user) is None:
             raise Redirect("/people")
-        write_mark(self.timer.root, user, form.get("ref", ""), form.get("status", "pending"))
+        ref = form.get("ref", "")
+        self._check_own(user, ref)
+        write_mark(self.timer.root, user, ref, form.get("status", "pending"))
         self.timer.refresh()
         raise Redirect(self._back(form))
+
+    def r_bulk_mark(self, form, user=None, **_):
+        if self._scoped(user) is None:
+            raise Redirect("/people")
+        status = form.get("status", "pending")
+        refs = form.getlist("refs")
+        for ref in refs:
+            self._check_own(user, ref)
+            write_mark(self.timer.root, user, ref, status)
+        if refs:
+            self.timer.refresh()
+        raise Redirect(self._back(form))
+
+    # --- billing -------------------------------------------------------------
+    def _bctx(self, **kw):
+        return dict(user=None, warnings=len(self.timer.warnings()), **kw)
+
+    @staticmethod
+    def _lines_from_form(form) -> list[dict]:
+        keys = ("kind", "description", "job", "hours", "rate", "qty",
+                "unit_price", "markup", "miles", "amount", "show")
+        vals = {k: form.getlist(k) for k in keys}
+        lines = []
+        for i in range(len(vals["kind"])):
+            def g(k, default=""):
+                arr = vals[k]
+                return arr[i] if i < len(arr) else default
+            if not any(g(k) for k in ("description", "job", "hours", "amount")):
+                continue
+            show_vals = vals["show"]
+            if len(show_vals) >= len(vals["kind"]) * 2:   # hidden fallback + checkbox per row
+                show = show_vals[i * 2 + 1] == "1"
+            else:
+                show = show_vals[i] == "1" if i < len(show_vals) else True
+            lines.append({"kind": g("kind") or "item", "description": g("description"),
+                          "job": g("job"), "hours": g("hours") or 0, "rate": g("rate") or 0,
+                          "qty": g("qty") or 1, "unit_price": g("unit_price") or 0,
+                          "markup": g("markup") or 0, "miles": g("miles") or 0,
+                          "amount": g("amount") or 0, "show": show})
+        return lines
+
+    def r_bills(self, query, **_):
+        t = self.timer
+        status = query.get("status", "all")
+        client = query.get("client", "")
+        return self.page("bills.html", **self._bctx(
+            bills=t.bills(status, client or None), clients=t.clients(), aging=t.aging(),
+            status=status, client=client))
+
+    def r_bill(self, number, **_):
+        b = self.timer.bill(number)
+        if b is None:
+            raise NotFound()
+        return self.page("bill.html", **self._bctx(bill=b))
+
+    def r_fixed_bid_form(self, **_):
+        return self.page("fixed_bid.html", **self._bctx(clients=self.timer.clients()))
+
+    def r_fixed_bid_create(self, form, **_):
+        try:
+            total = float(form.get("total", "") or 0)
+            deposit = float(form.get("deposit", "") or 0)
+        except ValueError:
+            raise WriteError("total and deposit must be numbers") from None
+        issued = billing.as_date(form.get("issued", ""))
+        number = writes_billing.create_fixed_bid(
+            self.timer.root, form.get("client", ""), form.get("job", ""),
+            form.get("description", ""), total, deposit,
+            issued=issued, terms=form.get("terms") or None, notes=form.get("notes", ""))
+        self.timer.refresh()
+        raise Redirect(f"/bills/{number}/edit")
+
+    def r_bill_new(self, form, **_):
+        refs = form.getlist("refs")
+        number = writes_billing.create_bill(self.timer.root, refs, form.get("client") or None)
+        self.timer.refresh()
+        raise Redirect(f"/bills/{number}/edit")
+
+    def r_bill_edit(self, number, **_):
+        b = self.timer.bill(number)
+        if b is None:
+            raise NotFound()
+        return self.page("bill_edit.html", **self._bctx(bill=b, clients=self.timer.clients()))
+
+    def r_bill_edit_save(self, number, form, **_):
+        b = self.timer.bill(number)
+        if b is None:
+            raise NotFound()
+        client_id = form.get("client", "")
+        fields = {"client": client_id, "terms": form.get("terms", ""),
+                  "issued": form.get("issued", ""), "notes": form.get("notes", ""),
+                  "lines": self._lines_from_form(form)}
+        client = self.timer.client(client_id)
+        if client:
+            fields["client_snapshot"] = {k: client.get(k, "")
+                                         for k in ("name", "address", "contact", "email", "phone")}
+        writes_billing.save_bill(self.timer.root, number, fields, fields["notes"])
+        self.timer.refresh()
+        raise Redirect(f"/bills/{number}")
+
+    def r_bill_send(self, number, **_):
+        writes_billing.send_bill(self.timer.root, number)
+        self.timer.refresh()
+        raise Redirect(f"/bills/{number}")
+
+    def r_bill_void(self, number, **_):
+        writes_billing.void_bill(self.timer.root, number)
+        self.timer.refresh()
+        raise Redirect(f"/bills/{number}")
+
+    def r_bill_delete(self, number, **_):
+        writes_billing.delete_bill(self.timer.root, number)
+        self.timer.refresh()
+        raise Redirect("/bills")
+
+    def r_bill_payment(self, number, form, **_):
+        try:
+            amount = float(form.get("amount", ""))
+        except ValueError:
+            raise WriteError("payment amount must be a number") from None
+        writes_billing.add_payment(self.timer.root, number, form.get("date", ""), amount,
+                                   form.get("method", ""), form.get("note", ""))
+        self.timer.refresh()
+        raise Redirect(f"/bills/{number}")
+
+    def r_bill_pdf(self, number, **_):
+        b = self.timer.bill(number)
+        if b is None:
+            raise NotFound()
+        return "application/pdf", pdf_mod.render(b)
+
+    # --- clients -------------------------------------------------------------
+    @staticmethod
+    def _client_form(form) -> dict:
+        raw = form.get("prefixes", "")
+        prefixes = [x.strip() for x in re.split(r"[,\n]", raw) if x.strip()]
+        return {k: form.get(k, "") for k in ("name", "address", "contact", "email", "phone", "terms")} | {
+            "rate": form.get("rate", "") or 0, "markup": form.get("markup", "") or 0,
+            "prefixes": prefixes}
+
+    def r_clients(self, **_):
+        return self.page("clients.html", **self._bctx(clients=self.timer.clients()))
+
+    def r_client_new(self, **_):
+        return self.page("client_edit.html", **self._bctx(client={}, new=True))
+
+    def r_client_new_save(self, form, **_):
+        name = writes_billing.save_client(self.timer.root, form.get("id", ""),
+                                          self._client_form(form), form.get("notes", ""))
+        self.timer.refresh()
+        raise Redirect(f"/clients/{name}/edit")
+
+    def r_client_edit(self, cid, **_):
+        c = billing.load_client(self.timer.root, cid)
+        if c is None:
+            raise NotFound()
+        return self.page("client_edit.html", **self._bctx(client=c, new=False))
+
+    def r_client_edit_save(self, cid, form, **_):
+        fields = self._client_form(form)
+        fields["id"] = cid
+        writes_billing.save_client(self.timer.root, cid, fields, form.get("notes", ""))
+        self.timer.refresh()
+        raise Redirect("/clients")
+
+    # --- items ---------------------------------------------------------------
+    @staticmethod
+    def _item_form(form) -> dict:
+        return {k: form.get(k, "") for k in
+                ("date", "description", "vendor", "client", "job", "amount", "status")} | {
+            "markup": form.get("markup", "")}
+
+    def r_items(self, query, **_):
+        return self.page("items.html", **self._bctx(
+            rows=self.timer.items(query.get("status", "all"), query.get("client", "") or None),
+            clients=self.timer.clients(), status=query.get("status", "all"),
+            client=query.get("client", "")))
+
+    def r_item_new(self, **_):
+        return self.page("item_edit.html", **self._bctx(item={}, new=True,
+                                                        clients=self.timer.clients()))
+
+    def r_item_new_save(self, form, files, **_):
+        receipt = files.get("receipt")
+        name = writes_billing.create_item(
+            self.timer.root, self._item_form(form), form.get("notes", ""),
+            receipt[0] if receipt else "", receipt[1] if receipt else None)
+        self.timer.refresh()
+        raise Redirect("/items")
+
+    def r_items_mark(self, form, **_):
+        status = form.get("status", "pending")
+        for ref in form.getlist("refs"):
+            if str(ref).startswith("items/") and str(ref).endswith(".md"):
+                writes_billing.set_item_status(self.timer.root, Path(ref).stem, status)
+        self.timer.refresh()
+        raise Redirect(self._back(form))
+
+    def r_item_receipt(self, iid, **_):
+        item = billing.load_item(self.timer.root, iid)
+        if item is None or not item.get("receipt"):
+            raise NotFound()
+        path = writes_billing.under_item(self.timer.root, item["receipt"])
+        if not path.exists():
+            raise NotFound()
+        return ("file", path)
+
+    def r_item_edit(self, iid, **_):
+        item = billing.load_item(self.timer.root, iid)
+        if item is None:
+            raise NotFound()
+        return self.page("item_edit.html", **self._bctx(item=item, new=False,
+                                                        clients=self.timer.clients()))
+
+    def r_item_edit_save(self, iid, form, files, **_):
+        item = billing.load_item(self.timer.root, iid)
+        if item is None:
+            raise NotFound()
+        fields = {**{k: v for k, v in item.items() if k not in ("id", "body", "ref")},
+                  **self._item_form(form)}
+        receipt = files.get("receipt")
+        if receipt:
+            suffix = Path(receipt[0] or "").suffix.lower() or ".jpg"
+            dest = f"{iid}{suffix}"
+            (self.timer.root / "items" / dest).write_bytes(receipt[1])
+            fields["receipt"] = dest
+        billing.save_item(self.timer.root, iid, fields, form.get("notes", ""))
+        self.timer.refresh()
+        raise Redirect("/items")
 
     def r_lint(self, query, user=None, **_):
         t = self._scoped(user) or self.timer
         return self.page("lint.html", user=user, rows=t.warnings(include_info=query.get("all") == "1"),
                          warnings=len(self.timer.warnings()))
+
+    # --- backup --------------------------------------------------------------
+    def r_backup(self, query, **_):
+        files = backup.source_files(self.timer.root)
+        size = sum(p.stat().st_size for p in files)
+        result = ""
+        if query.get("imported"):
+            def n(key):
+                try:
+                    return int(query.get(key, 0))
+                except (TypeError, ValueError):
+                    return 0
+            parts = [f"{n('added')} added", f"{n('updated')} updated",
+                     f"{n('skipped')} skipped"]
+            if n("rejected"):
+                parts.append(f"{n('rejected')} refused")
+            result = "Imported: " + ", ".join(parts)
+        return self.page("backup.html", **self._bctx(
+            count=len(files), size=f"{size:,}", result=result))
+
+    def r_backup_export(self, **_):
+        dest = Path(tempfile.gettempdir()) / f"timr-backup-{os.getpid()}-{time.time_ns()}.zip"
+        info = backup.export_zip(self.timer.root, dest)
+        headers = {"Content-Disposition": f'attachment; filename="{dest.name}"'}
+        return "file", info["path"], True, headers   # delete the temp archive after sending
+
+    def r_backup_import(self, form, files, **_):
+        up = files.get("zip")
+        if not up:
+            raise WriteError("choose a .zip backup to import")
+        name, data = up
+        if Path(name).suffix.lower() != ".zip":
+            raise WriteError("the backup must be a .zip file")
+        stats = backup.import_zip(self.timer.root, data, overwrite=form.get("mode") != "skip")
+        self.timer.index.refresh(force=True)
+        params = {"imported": "1", "added": stats["added"], "updated": stats["updated"],
+                  "skipped": stats["skipped"], "rejected": len(stats["rejected"])}
+        raise Redirect("/backup?" + urlencode(params))
 
     def r_api_status(self, user=None, **_):
         t = self._scoped(user)
@@ -209,6 +552,7 @@ class App:
         return ("application/manifest+json", json.dumps({
             "name": "timr", "short_name": "timr", "start_url": "/",
             "display": "standalone", "background_color": "#f7f7f4", "theme_color": "#2f6b3a",
+            "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
         }))
 
 
@@ -259,7 +603,8 @@ def make_handler(app: App):
                     if not self._same_origin():
                         return self._send(403, b"cross-site request refused", "text/plain")
                     n = int(self.headers.get("Content-Length") or 0)
-                    if n > 1024 * 1024:
+                    limit = MAX_UPLOAD if path == "/backup/import" else 1024 * 1024
+                    if n > limit:
                         return self._send(413, b"too large", "text/plain")
                     body = self.rfile.read(n)
                     ctype = self.headers.get("Content-Type", "")
@@ -270,8 +615,21 @@ def make_handler(app: App):
                 user = cookie_user(self.headers.get("Cookie", ""))
                 with app.timer.index.lock:
                     out = app.dispatch(method, path, query, form, files, user=user)
+                if isinstance(out, tuple) and out[0] == "file":
+                    p = out[1]
+                    ctype = "application/zip" if p.suffix.lower() == ".zip" else \
+                        (mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+                    self._send(200, p.read_bytes(), ctype,
+                               out[3] if len(out) > 3 else None)
+                    if len(out) > 2 and out[2]:
+                        try:
+                            p.unlink()
+                        except OSError:
+                            pass
+                    return
                 if isinstance(out, tuple):
-                    return self._send(200, out[1].encode("utf-8"), out[0])
+                    body = out[1]
+                    return self._send(200, body if isinstance(body, bytes) else body.encode("utf-8"), out[0])
                 return self._send(200, out.encode("utf-8"))
             except Redirect as r:
                 self._send(303, b"", headers={"Location": r.url})
@@ -305,6 +663,10 @@ def watch(timer: Timer, stop: threading.Event, interval: float = 2.0):
 
 
 def run(root: Path, host: str = "127.0.0.1", port: int = 8716):
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print("WARNING: timr has no sign-in. Anyone who can reach this port can read "
+              "and change every person's data. Keep it behind a VPN or an "
+              "authenticated reverse proxy.", file=sys.stderr, flush=True)
     print(f"indexing {root} …", flush=True)
     timer = Timer(root)
     print(timer.summary_text() or "no entries yet")

@@ -1,6 +1,7 @@
 """Read-side façade: the web UI and CLI ask ``Timer``, never SQLite directly."""
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -8,6 +9,12 @@ from . import config as config_mod
 from .index import Index
 from .model import duration_text, round_minutes
 from .paths import user_path, users as file_users
+
+SORTS = {
+    "ref": "line", "line": "line", "day": "day", "start": "start", "when": "start",
+    "job": "job", "status": "status", "description": "description",
+    "duration": "minutes", "time": "minutes",
+}
 
 
 class Timer:
@@ -54,14 +61,15 @@ class Timer:
             "day": r["day"], "start": r["start"], "end": r["end"],
             "job": r["job"], "description": r["description"], "status": r["status"],
             "minutes": m, "rounded": rm, "duration": duration_text(m, self.rounding),
-            "open": bool(r["open"]), "raw": r["raw"],
+            "open": bool(r["open"]), "raw": r["raw"], "billed_by": r["billed_by"],
         }
 
     def users(self) -> list[str]:
         return file_users(self.root)
 
     def entries(self, job: str | None = None, status: str | None = None,
-                limit: int | None = None, newest: bool = False) -> list[dict]:
+                limit: int | None = None, newest: bool = False, q: str = "",
+                sort: str = "start", desc: bool = False) -> list[dict]:
         where, args = self._where()
         sql = "SELECT * FROM entries" + where
         clauses = []
@@ -71,9 +79,15 @@ class Timer:
         if status and status != "all":
             clauses.append("status = ?")
             args.append(status)
+        if q:
+            like = f"%{q.strip()}%"
+            clauses.append("(job LIKE ? OR description LIKE ?)")
+            args += [like, like]
         if clauses:
             sql += (" AND " if where else " WHERE ") + " AND ".join(clauses)
-        sql += " ORDER BY start " + ("DESC" if newest else "ASC")
+        column = SORTS.get(sort, "start")
+        direction = "DESC" if desc or newest else "ASC"
+        sql += f" ORDER BY {column} {direction}, start ASC"
         if limit:
             sql += " LIMIT ?"
             args.append(limit)
@@ -192,6 +206,75 @@ class Timer:
             return user_path(self.root, self.user or "").exists()
         except ValueError:
             return False
+
+    # --- billing -------------------------------------------------------------
+    def clients(self) -> list[dict]:
+        out = []
+        for r in self.q("SELECT * FROM clients ORDER BY id"):
+            c = dict(r)
+            c["prefixes"] = json.loads(c.get("prefixes") or "[]")
+            out.append(c)
+        return out
+
+    def client(self, client_id: str) -> dict | None:
+        rows = self.q("SELECT * FROM clients WHERE id=?", client_id)
+        if not rows:
+            return None
+        c = dict(rows[0])
+        c["prefixes"] = json.loads(c.get("prefixes") or "[]")
+        return c
+
+    def items(self, status: str | None = None, client: str | None = None) -> list[dict]:
+        sql = "SELECT * FROM items WHERE 1=1"
+        args: list = []
+        if status and status != "all":
+            sql += " AND status = ?"
+            args.append(status)
+        if client:
+            sql += " AND client = ?"
+            args.append(client)
+        sql += " ORDER BY date DESC, id DESC"
+        return [dict(r) for r in self.q(sql, *args)]
+
+    def item(self, name: str) -> dict | None:
+        rows = self.q("SELECT * FROM items WHERE id=?", name)
+        return dict(rows[0]) if rows else None
+
+    def bills(self, status: str | None = None, client: str | None = None) -> list[dict]:
+        sql = "SELECT * FROM bills WHERE 1=1"
+        args: list = []
+        if status and status != "all":
+            sql += " AND status = ?"
+            args.append(status)
+        if client:
+            sql += " AND client = ?"
+            args.append(client)
+        sql += " ORDER BY number DESC"
+        return [dict(r) for r in self.q(sql, *args)]
+
+    def bill(self, number: str) -> dict | None:
+        rows = self.q("SELECT * FROM bills WHERE number=?", number)
+        if not rows:
+            return None
+        b = dict(rows[0])
+        b["client_snapshot"] = json.loads(b.get("client_snapshot") or "{}")
+        b["sender_snapshot"] = json.loads(b.get("sender_snapshot") or "{}")
+        b["lines"] = [dict(r) for r in self.q(
+            "SELECT * FROM bill_lines WHERE number=? ORDER BY ord", number)]
+        b["payments"] = [dict(r) for r in self.q(
+            "SELECT * FROM payments WHERE number=? ORDER BY ord", number)]
+        b["entries"] = [r[0] for r in self.q(
+            "SELECT ref FROM bill_entries WHERE number=? ORDER BY ref", number)]
+        b["items"] = [r[0] for r in self.q(
+            "SELECT ref FROM bill_items WHERE number=? ORDER BY ref", number)]
+        return b
+
+    def aging(self) -> list[dict]:
+        """Outstanding totals by client, with the oldest overdue bill."""
+        rows = self.q("SELECT client, count(*) AS n, sum(balance) AS due, min(due) AS oldest "
+                      "FROM bills WHERE status IN ('sent','paid') AND balance > 0 "
+                      "GROUP BY client ORDER BY client")
+        return [dict(r) for r in rows]
 
     def summary_text(self) -> str:
         s = self.summary()

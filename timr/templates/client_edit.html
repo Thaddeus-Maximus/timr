@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ 'New client' if new else client.name or client.id }}{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h2>{{ 'New client' if new else 'Edit ' ~ (client.name or client.id) }}</h2>
+  <form method="post" action="{{ '/clients/new' if new else '/clients/' ~ client.id|q ~ '/edit' }}" class="stack">
+    <label>ID <input name="id" value="{{ client.id or '' }}" {% if not new %}readonly{% endif %} placeholder="THF" required></label>
+    <label>Name <input name="name" value="{{ client.name or '' }}" required></label>
+    <label>Address <textarea name="address" rows="3">{{ client.address or '' }}</textarea></label>
+    <label>Contact <input name="contact" value="{{ client.contact or '' }}"></label>
+    <label>Email <input name="email" type="email" value="{{ client.email or '' }}"></label>
+    <label>Phone <input name="phone" value="{{ client.phone or '' }}"></label>
+    <label>Payment terms <input name="terms" value="{{ client.terms or '' }}" placeholder="net30"></label>
+    <div class="row">
+      <label>Default rate <input name="rate" type="number" step="0.01" value="{{ client.rate or 0 }}"></label>
+      <label>Default markup % <input name="markup" type="number" step="0.01" value="{{ client.markup or 0 }}"></label>
+    </div>
+    <label>Job prefixes (comma separated) <input name="prefixes" value="{{ client.prefixes|default([])|join(', ') }}" placeholder="THF, SSACT"></label>
+    <label>Notes <textarea name="notes" rows="3">{{ client.body or '' }}</textarea></label>
+    <div class="row"><button class="btn primary" type="submit">Save</button><a class="btn" href="/clients">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

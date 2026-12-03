@@ -12,12 +12,15 @@
 <body>
 <header class="top">
   <a class="brand" href="/">timr</a>
-  <nav>
-    {% if user %}
-      <a href="/" data-match="/">Timer</a>
-      <a href="/entries" data-match="/entries">Entries</a>
-      <a href="/lint" data-match="/lint">Lint{% if warnings %} <span class="count">{{ warnings }}</span>{% endif %}</a>
-    {% endif %}
+  <nav class="main-links">
+    <a href="/hours" data-match="/hours /entries">Hours</a>
+    <a href="/items" data-match="/items">Items</a>
+    <a href="/clients" data-match="/clients">Clients</a>
+    <a href="/bills" data-match="/bills">Bills</a>
+    <a href="/backup" data-match="/backup">Backup</a>
+  </nav>
+  <nav class="right-links">
+    <a href="/lint" data-match="/lint">Lint{% if warnings %} <span class="count">{{ warnings }}</span>{% endif %}</a>
     <a class="who" href="/people" title="Switch person">{{ user or 'Choose person' }} ⇄</a>
   </nav>
 </header>

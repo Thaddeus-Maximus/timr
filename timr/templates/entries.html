@@ -2,8 +2,9 @@
 {% block title %}Entries · {{ user }}{% endblock %}
 {% block main %}
 <section class="card">
-  <div class="titlebar"><h2>{{ user }} · Entries</h2><a class="btn" href="/">← Timer</a></div>
+  <div class="titlebar"><h2>{{ user }} · Hours</h2><a class="btn" href="/">← Timer</a></div>
   <form method="get" action="/entries" class="filters row">
+    <label>Search <input name="q" value="{{ q }}" placeholder="job or description"></label>
     <label>Job <input name="job" list="jobs" value="{{ job }}" placeholder="all"></label>
     <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
     <label>Status
@@ -15,30 +16,42 @@
     </label>
     <button type="submit" class="btn">Filter</button>
   </form>
-  <table>
-    <thead><tr><th>Ref</th><th>Day</th><th>When</th><th>Time</th><th>Job</th><th>Status</th><th>Description</th><th></th></tr></thead>
-    <tbody>
-    {% for e in rows %}
-      <tr>
-        <td class="mono"><a href="/edit/{{ e.line }}">{{ e.ref }}</a></td>
-        <td>{{ e.day }}</td>
-        <td class="mono">{{ e.start[11:] }}</td>
-        <td class="mono">{{ e.duration }}</td>
-        <td>{{ e.job }}</td>
-        <td><span class="tag {{ e.status }}">{{ e.status if e.status != 'pending' else '-' }}</span></td>
-        <td>{{ e.description }}</td>
-        <td class="actions">
-          <form method="post" action="/mark"><input type="hidden" name="next" value="/entries{% if job or status != 'all' %}?job={{ job|q }}&status={{ status|q }}{% endif %}">
-            <input type="hidden" name="ref" value="{{ e.ref }}">
-            <button name="status" value="billed" class="mini" title="mark billed">$b</button>
-            <button name="status" value="ate" class="mini" title="mark ate">$x</button>
-            <button name="status" value="pending" class="mini" title="clear status">$?</button>
-          </form>
-        </td>
-      </tr>
-    {% else %}<tr><td colspan="8" class="empty">No entries.</td></tr>{% endfor %}
-    </tbody>
-  </table>
+
+  <form method="post" action="/bulk-mark" class="bulk">
+    <input type="hidden" name="next" value="{{ back }}">
+    <div class="bulkbar">
+      <label class="inline"><input type="checkbox" id="checkall"> all</label>
+      <span class="selected" id="selected">0 selected</span>
+      <select name="client" title="client for new bill"><option value="">infer client</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select>
+      <button type="submit" formaction="/bills/new" class="btn">Bill selected</button>
+    </div>
+    <table data-sort-table>
+      <thead><tr>
+        <th></th>
+        <th data-sortkey="ref"><span>Ref</span><span class="arrow"></span></th>
+        <th data-sortkey="day"><span>Day</span><span class="arrow"></span></th>
+        <th data-sortkey="start"><span>When</span><span class="arrow"></span></th>
+        <th data-sortkey="duration"><span>Time</span><span class="arrow"></span></th>
+        <th data-sortkey="job"><span>Job</span><span class="arrow"></span></th>
+        <th data-sortkey="status"><span>Status</span><span class="arrow"></span></th>
+        <th data-sortkey="description"><span>Description</span><span class="arrow"></span></th>
+      </tr></thead>
+      <tbody>
+      {% for e in rows %}
+        <tr>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="{{ e.ref }}"></td>
+          <td class="mono" data-sort="{{ e.line }}"><a href="/edit/{{ e.line }}">{{ e.ref }}</a></td>
+          <td data-sort="{{ e.day }}">{{ e.day }}</td>
+          <td class="mono" data-sort="{{ e.start }}">{{ e.start[11:] }}</td>
+          <td class="mono" data-sort="{{ e.minutes if e.minutes is not none else 9999999 }}">{{ e.duration }}</td>
+          <td data-sort="{{ e.job }}"><span class="jobchip" style="{{ job_style(e.job) }}">{{ e.job }}</span></td>
+          <td data-sort="{{ e.status }}"><span class="tag {{ e.status }}">{{ e.status if e.status != 'pending' else '-' }}</span>{% if e.billed_by %} <span class="muted mono">{{ e.billed_by }}</span>{% endif %}</td>
+          <td data-sort="{{ e.description }}">{{ e.description }}</td>
+        </tr>
+      {% else %}<tr><td colspan="8" class="empty">No entries.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </form>
 </section>
 
 <section class="card totals">

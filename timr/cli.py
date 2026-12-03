@@ -6,13 +6,14 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, config
+from . import __version__, backup, billing, config
 from .api import Timer
 from .model import duration_text
 from .parse import parse_when
 from .paths import data_root, users
 from .writes import WriteError, add as write_add, edit as write_edit, mark as write_mark, \
     start as write_start, stop as write_stop
+from .writes_billing import create_fixed_bid
 
 
 def _root(args) -> Path:
@@ -78,7 +79,7 @@ def cmd_list(args):
         return 0
     if args.limit:
         shown = sum(r["minutes"] or 0 for r in rows)
-        print(f"\n  shown: {len(rows)} entries, "
+        print(f"\n  shown: {len(rows)} hours, "
               f"{duration_text(shown, t.rounding)}")
         return 0
     print()
@@ -164,9 +165,37 @@ def cmd_people(args):
     return 0
 
 
+def cmd_fixedbid(args):
+    issued = billing.as_date(args.issued) if args.issued else None
+    number = create_fixed_bid(_root(args), args.client, args.job,
+                              " ".join(args.description), args.total, args.deposit,
+                              issued=issued, terms=args.terms)
+    print(f"created draft {number}")
+    return 0
+
+
 def cmd_server(args):
     from .server import run
     return run(_root(args), host=args.host, port=args.port)
+
+
+def cmd_export(args):
+    dest = Path(args.file) if args.file else Path.cwd() / \
+        f"timr-backup-{datetime.now():%Y%m%d-%H%M%S}.zip"
+    info = backup.export_zip(_root(args), dest)
+    print(f"exported {info['files']} files ({info['bytes']:,} bytes) to {dest}")
+    return 0
+
+
+def cmd_import(args):
+    src = Path(args.file)
+    if not src.is_file():
+        raise backup.BackupError(f"no such archive: {src}")
+    stats = backup.import_zip(_root(args), src, overwrite=not args.skip_existing)
+    print(f"imported: {backup.summary(stats)}")
+    for name, why in stats["rejected"]:
+        print(f"  refused {name}: {why}", file=sys.stderr)
+    return 0
 
 
 def main(argv=None):
@@ -193,7 +222,8 @@ def main(argv=None):
     p.add_argument("--at", help="stop then instead of now")
     p.set_defaults(fn=cmd_stop)
 
-    p = sub.add_parser("list", parents=[person], help="list entries with totals by day and job")
+    p = sub.add_parser("list", aliases=["hours"], parents=[person],
+                       help="list hours with totals by day and job")
     p.add_argument("--job")
     p.add_argument("--status", choices=("pending", "billed", "ate", "all"), default="all")
     p.add_argument("--limit", type=int)
@@ -234,10 +264,29 @@ def main(argv=None):
     p.add_argument("--all", action="store_true")
     p.set_defaults(fn=cmd_lint)
 
+    p = sub.add_parser("fixedbid", help="create a draft bill for a fixed-bid project")
+    p.add_argument("client")
+    p.add_argument("description", nargs="*")
+    p.add_argument("--job", required=True, help="project job code, e.g. THF/FIXED-2026")
+    p.add_argument("--total", type=float, required=True)
+    p.add_argument("--deposit", type=float, default=0)
+    p.add_argument("--issued", help="YYYY-MM-DD")
+    p.add_argument("--terms", help="e.g. net30")
+    p.set_defaults(fn=cmd_fixedbid)
+
     p = sub.add_parser("server", help="run the web UI")
     p.add_argument("--port", type=int, default=8716)
     p.add_argument("--host", default="127.0.0.1")
     p.set_defaults(fn=cmd_server)
+
+    p = sub.add_parser("export", help="zip up all source files (never the index)")
+    p.add_argument("file", nargs="?", help="archive to write (default: timr-backup-<timestamp>.zip)")
+    p.set_defaults(fn=cmd_export)
+
+    p = sub.add_parser("import", help="merge a timr .zip backup into the data root")
+    p.add_argument("file", help="archive to read")
+    p.add_argument("--skip-existing", action="store_true", help="don't overwrite files already present")
+    p.set_defaults(fn=cmd_import)
 
     args = ap.parse_args(argv)
     try:

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Items{% endblock %}
+{% block main %}
+<section class="card">
+  <div class="titlebar"><h2>Billable items</h2><a class="btn primary" href="/items/new">+ Item</a></div>
+  <form method="get" action="/items" class="filters row">
+    <label>Client <select name="client"><option value="">all</option>{% for c in clients %}<option value="{{ c.id }}" {% if client == c.id %}selected{% endif %}>{{ c.name or c.id }}</option>{% endfor %}</select></label>
+    <label>Status <select name="status">{% for s in ['all','pending','billed','ate'] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <button class="btn" type="submit">Filter</button>
+  </form>
+  <form method="post" class="bulk" id="item-form">
+    <input type="hidden" name="next" value="/items{% if client or status != 'all' %}?client={{ client|q }}&status={{ status|q }}{% endif %}">
+    <div class="bulkbar">
+      <label class="inline"><input type="checkbox" id="checkall"> all</label>
+      <span class="selected" id="selected">0 selected</span>
+      <button formaction="/bills/new" class="btn primary">Bill selected</button>
+    </div>
+    <table data-sort-table>
+      <thead><tr><th></th><th data-sortkey="date"><span>Date</span><span class="arrow"></span></th><th data-sortkey="description"><span>Item</span><span class="arrow"></span></th><th>Vendor</th><th>Client</th><th>Amount</th><th>Status</th><th>Receipt</th></tr></thead>
+      <tbody>{% for i in rows %}
+        <tr>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="items/{{ i.id }}.md"></td>
+          <td class="mono" data-sort="{{ i.date }}">{{ i.date }}</td>
+          <td data-sort="{{ i.description }}"><a href="/items/{{ i.id|q }}/edit">{{ i.description }}</a></td>
+          <td>{{ i.vendor }}</td><td>{{ i.client }} {{ i.job }}</td>
+          <td class="mono" data-sort="{{ i.amount }}">${{ '%.2f'|format(i.amount or 0) }}</td>
+          <td><span class="tag {{ i.status }}">{{ i.status if i.status != 'pending' else '-' }}</span>{% if i.bill %} <span class="muted mono">{{ i.bill }}</span>{% endif %}</td>
+          <td>{% if i.receipt %}<a href="/items/{{ i.id|q }}/receipt">{{ i.receipt }}</a>{% else %}-{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="8" class="empty">No items yet.</td></tr>{% endfor %}</tbody>
+    </table>
+  </form>
+</section>
+{% endblock %}

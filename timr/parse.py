@@ -22,6 +22,7 @@ _LINE = re.compile(
     r"(?P<job>\S+)(?:\s+(?P<desc>.*))?$"
 )
 _TAG = re.compile(r"#([A-Za-z]+)\b")
+_BILL = re.compile(r"\s*\[bill:\s*([^\]]+)\]\s*$", re.I)
 _LEADING_DASH = re.compile(r"^\s*[—–-]\s*")
 
 
@@ -98,13 +99,16 @@ def parse_line(raw: str, path: str, line: int, user: str = "") -> tuple[Entry | 
         return None, [Warning(path, line, "missing-job", "error", "an entry needs a job code")]
 
     desc = m.group("desc") or ""
+    mark = _BILL.search(desc)
+    bill = mark.group(1).strip() if mark else ""
+    desc = _BILL.sub("", desc).strip()
     desc = _LEADING_DASH.sub("", desc).strip()
     tags = [t.lower() for t in _TAG.findall(raw)]
     statuses = [t for t in tags if t in STATUS_TAGS]
     if len(set(statuses)) > 1:
         warnings.append(Warning(path, line, "both-status", "warning",
                                 "entry has both #billed and #ate; treated as billed"))
-    status = "billed" if "billed" in statuses else ("ate" if "ate" in statuses else "pending")
+    status = "billed" if "billed" in statuses or bill else ("ate" if "ate" in statuses else "pending")
     desc = _TAG.sub(lambda mm: "" if mm.group(1).lower() in STATUS_TAGS else mm.group(0), desc)
     desc = " ".join(desc.split())
 
@@ -116,7 +120,7 @@ def parse_line(raw: str, path: str, line: int, user: str = "") -> tuple[Entry | 
             end_dt += timedelta(days=1)
         if end_dt == start_dt:
             warnings.append(Warning(path, line, "zero-length", "warning", "start and end are the same"))
-    entry = Entry(user, path, line, day, start_dt, end_dt, job, desc, status, raw.strip())
+    entry = Entry(user, path, line, day, start_dt, end_dt, job, desc, status, raw.strip(), bill)
     return entry, warnings
 
 
@@ -132,7 +136,7 @@ def parse_text(text: str, path: str = "times.md", user: str = "") -> tuple[list[
 
 
 def format_line(day: date, start: time, end: time | None, job: str,
-                description: str = "", status: str = "pending") -> str:
+                description: str = "", status: str = "pending", bill: str = "") -> str:
     """The canonical text of one entry line."""
     stamp = f"@{day:%Y-%m-%d} {start:%H:%M}-" + (f"{end:%H:%M}" if end else "")
     out = f"{stamp} {job.strip()}"
@@ -141,4 +145,6 @@ def format_line(day: date, start: time, end: time | None, job: str,
         out += f" - {desc.lstrip('—–- ')}"
     if status in STATUS_TAGS:
         out += f" #{status}"
+    if bill:
+        out += f" [bill: {bill}]"
     return out

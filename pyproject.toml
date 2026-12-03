@@ -13,6 +13,7 @@ dependencies = [
   "ruamel.yaml>=0.18",
   "python-dateutil>=2.8",
   "jinja2>=3.1",
+  "reportlab>=4.0",
 ]
 
 [project.optional-dependencies]
@@ -25,7 +26,7 @@ timr = "timr.cli:main"
 include = ["timr*"]
 
 [tool.setuptools.package-data]
-timr = ["templates/*", "static/*"]
+timr = ["templates/*", "static/*", "static/brand/*", "fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

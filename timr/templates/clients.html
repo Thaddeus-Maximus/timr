@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Clients{% endblock %}
+{% block main %}
+<section class="card">
+  <div class="titlebar"><h2>Clients</h2><a class="btn primary" href="/clients/new">+ Client</a></div>
+  <table>
+    <thead><tr><th>Client</th><th>Job prefixes</th><th>Rate</th><th>Markup</th><th>Terms</th><th>Contact</th><th></th></tr></thead>
+    <tbody>{% for c in clients %}
+      <tr><td><a href="/clients/{{ c.id|q }}/edit">{{ c.name or c.id }}</a></td>
+        <td>{{ c.prefixes|join(', ') }}</td>
+        <td class="mono">${{ '%.2f'|format(c.rate or 0) }}</td>
+        <td>{{ c.markup or 0 }}%</td><td>{{ c.terms }}</td><td>{{ c.contact }} {{ c.email }}</td>
+        <td><a href="/clients/{{ c.id|q }}/edit">Edit</a></td></tr>
+    {% else %}<tr><td colspan="7" class="empty">No clients yet. Add one so entries can be billed.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

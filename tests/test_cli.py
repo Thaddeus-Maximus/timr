@@ -38,6 +38,20 @@ def test_cli_backdated_and_bill(root, capsys):
     assert capsys.readouterr().out.split() == ["Noah", "Thad"]
 
 
+def test_cli_export_import(root, tmp_path, capsys):
+    archive = tmp_path / "backup.zip"
+    assert main(["--root", str(root), "export", str(archive)]) == 0
+    assert "exported" in capsys.readouterr().out and archive.exists()
+
+    (root / "Thad.md").write_text("overwritten\n", encoding="utf-8")
+    assert main(["--root", str(root), "import", str(archive)]) == 0
+    assert "imported:" in capsys.readouterr().out
+    assert (root / "Thad.md").read_text(encoding="utf-8") == ""
+
+    assert main(["--root", str(root), "import", str(tmp_path / "missing.zip")]) == 1
+    assert "no such archive" in capsys.readouterr().err
+
+
 def test_cli_lint_and_errors(root, capsys):
     (root / "Thad.md").write_text("@2026-12-02 09:00-99:00 THF - broken\n", encoding="utf-8")
     assert main(["--root", str(root), "lint"]) == 1
