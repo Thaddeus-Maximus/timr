@@ -22,7 +22,7 @@
     <h1>Start tracking</h1>
     <form method="post" action="/start" class="stack">
       <input type="hidden" name="next" value="/">
-      <label>Job <input name="job" list="jobs" placeholder="THF/SSACT" required autofocus></label>
+      <label>Job <input name="job" list="jobs" required autofocus></label>
       <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
       <label>Description <input name="description" placeholder="what you worked on"></label>
       <label>Start at <input type="datetime-local" name="at" step="60" title="blank = now"></label>

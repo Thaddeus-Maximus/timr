@@ -9,6 +9,7 @@
       <label>Issued <input name="issued" type="date" value="{{ bill.issued }}"></label>
       <label>Terms <input name="terms" value="{{ bill.terms }}" placeholder="net30"></label>
     </div>
+    <div class="table-scroll">
     <table id="lines">
       <thead><tr><th>Kind</th><th>Description</th><th>Job</th><th>Hours</th><th>Rate</th><th>Qty</th><th>Unit price</th><th>Markup %</th><th>Miles</th><th>Amount</th><th>Show</th></tr></thead>
       <tbody>
@@ -36,6 +37,7 @@
       </tr>
       </tbody>
     </table>
+    </div>
     <button type="button" class="btn" id="add-line">+ Add line</button>
     <label>Notes <textarea name="notes" rows="3">{{ bill.notes }}</textarea></label>
     <div class="row"><button class="btn primary" type="submit">Save draft</button><a class="btn" href="/bills/{{ bill.number|q }}">Cancel</a></div>

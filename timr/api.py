@@ -192,14 +192,16 @@ class Timer:
                 for d, v in sorted(acc.items())]
 
     def jobs(self) -> list[str]:
-        """Every job code and parent seen so far, for autocomplete."""
+        """Job codes and parents, most recently used first, for autocomplete."""
         where, args = self._where()
-        seen: set[str] = set()
-        for r in self.q("SELECT job FROM entries" + where, *args):
+        seen: dict[str, str] = {}
+        for r in self.q("SELECT job, start FROM entries" + where, *args):
             parts = r["job"].split("/")
             for i in range(1, len(parts) + 1):
-                seen.add("/".join(parts[:i]))
-        return sorted(seen)
+                code = "/".join(parts[:i])
+                seen[code] = max(seen.get(code, ""), r["start"] or "")
+        return [code for code, _ in sorted(seen.items(),
+                                          key=lambda kv: (kv[1], kv[0]), reverse=True)]
 
     def source_exists(self) -> bool:
         try:

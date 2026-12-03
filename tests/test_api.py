@@ -17,7 +17,7 @@ def test_summary_and_totals(seeded):
 
     days = {d["day"]: d["minutes"] for d in t.by_day()}
     assert days == {"2026-12-01": 120, "2026-12-02": 30}
-    assert t.jobs() == ["OTHER", "THF", "THF/SSACT"]
+    assert t.jobs() == ["OTHER", "THF/SSACT", "THF"]   # most recently used first
     assert t.entry("Thad.md:1")["job"] == "THF"
 
 

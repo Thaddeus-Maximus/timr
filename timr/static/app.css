@@ -92,6 +92,8 @@ th .arrow { color: var(--green); }
 .tag.void { background: #fbe6e2; color: #b2301c; }
 select { min-width: 100px; }
 textarea { font: inherit; color: var(--ink); padding: 8px 10px; border: 1px solid #cfd3cb; border-radius: 7px; width: 100%; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.card { min-width: 0; max-width: 100%; }
 .bulk table th:first-child, .bulk table td:first-child { width: 28px; min-width: 28px;
   padding-left: 2px; padding-right: 2px; text-align: center; }
 .bulkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
