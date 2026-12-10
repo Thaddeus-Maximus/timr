@@ -55,6 +55,20 @@ def test_activity_heatmap(seeded):
     assert day["hours"] == 2 and day["level"] == 1
 
 
+def test_activity_blends_job_colors(root):
+    (root / "timr.yaml").write_text(
+        "colors:\n  - match: '^THF'\n    color: blue\n  - match: '^SC$'\n    color: red\n",
+        encoding="utf-8")
+    (root / "Thad.md").write_text(
+        "@2026DEC01 09:00-10:00 THF - design\n"
+        "@2026DEC01 10:00-11:00 SC - shop\n", encoding="utf-8")
+    cell = next(c for week in Timer(root, "Thad").activity() for c in week
+                if c["label"] == "2026DEC01")
+    assert cell["hours"] == 2 and cell["color"].startswith("rgb(")
+    r, g, b = (int(v) for v in cell["color"][4:-1].split(","))
+    assert r != g != b          # a blend, not a single flat hue
+
+
 def test_bills_sort_active_first(root):
     for number, status in (("INV-0001", "paid"), ("INV-0002", "draft"),
                            ("INV-0003", "void"), ("INV-0004", "sent")):

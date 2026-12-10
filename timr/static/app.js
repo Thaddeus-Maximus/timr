@@ -198,6 +198,15 @@
       var secs = Math.max(0, Math.floor((Date.now() - start.getTime()) / 1000));
       var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
       el.textContent = pad(h) + ":" + pad(m) + ":" + pad(s) + " elapsed";
+      var clock = document.getElementById("clock");
+      if (clock && clock.dataset.start === el.dataset.start) {
+        var minutes = secs / 60;
+        var minuteAngle = (minutes % 60) / 60 * 360;
+        var hourAngle = ((minutes / 60) % 12) / 12 * 360;
+        document.getElementById("clock-minute").style.transform = "rotate(" + minuteAngle + "deg)";
+        document.getElementById("clock-hour").style.transform = "rotate(" + hourAngle + "deg)";
+        document.getElementById("clock-total").textContent = h + "h " + m + "m";
+      }
     });
   }
   tick();

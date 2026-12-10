@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -211,9 +212,29 @@ class Timer:
             return False
 
     def activity(self, weeks: int = 26) -> list[list[dict]]:
-        """GitHub-style hourly activity: 7 day cells per column, darkest at 12h."""
+        """Hours per day; each day's hue is the weighted blend of its job colors."""
         import math
-        totals = {r["day"]: r["minutes"] for r in self.by_day()}
+
+        def rgb(value, default=(61, 46, 23)):
+            m = re.fullmatch(r"#([0-9a-fA-F]{6})", str(value or ""))
+            if not m:
+                return default
+            h = m.group(1)
+            return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+        where, args = self._where()
+        mix: dict[str, list] = {}
+        sql = "SELECT day, job, minutes FROM entries WHERE minutes IS NOT NULL"
+        if where:
+            sql += " AND user = ?"
+        for r in self.q(sql, *args):
+            hours = (r["minutes"] or 0) / 60
+            color = rgb(self.config.job_color(r["job"]))
+            entry = mix.setdefault(r["day"], [0.0, [0.0, 0.0, 0.0]])
+            entry[0] += hours
+            for i in range(3):
+                entry[1][i] += color[i] * hours
+
         today = date.today()
         start = today - timedelta(days=today.weekday() + (weeks - 1) * 7)
         grid = []
@@ -221,11 +242,19 @@ class Timer:
             column = []
             for d in range(7):
                 day = start + timedelta(weeks=w, days=d)
-                minutes = totals.get(day.isoformat(), 0) or 0
-                hours = minutes / 60
+                total, sums = mix.get(day.isoformat(), [0.0, [0, 0, 0]])
+                hours = total
                 level = 0 if hours <= 0 else min(4, math.ceil(hours / 3))
+                if level:
+                    strength = level / 4
+                    channels = [round(255 * (1 - strength) + (sums[i] / hours) * strength)
+                                for i in range(3)]
+                    color = "rgb(%d,%d,%d)" % tuple(channels)
+                else:
+                    color = "#ebedf0"
                 column.append({"day": day, "label": day_label(day.isoformat()),
-                               "hours": hours, "level": level, "future": day > today})
+                               "hours": hours, "level": level, "future": day > today,
+                               "color": color})
             grid.append(column)
         return grid
 
