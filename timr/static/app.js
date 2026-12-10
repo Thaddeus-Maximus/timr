@@ -46,6 +46,11 @@
   boxes.forEach(function (b) { b.addEventListener("change", selectionChanged); });
   selectionChanged();
 
+  // Show the most recent weeks first in the 52-week activity chart.
+  document.querySelectorAll(".heatmap").forEach(function (el) {
+    el.scrollLeft = el.scrollWidth;
+  });
+
   document.querySelectorAll("tr[data-href]").forEach(function (row) {
     row.style.cursor = "pointer";
     row.addEventListener("click", function (e) {
