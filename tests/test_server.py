@@ -21,6 +21,7 @@ def test_picker_and_pages(seeded):
     assert "Start tracking" in home and "Thad" in home
     assert "Hours &amp; items" in home and 'name="refs" value="Thad.md:1"' in home
     assert 'id="stop-fields"' in home and 'formaction="/add"' in home
+    assert 'class="legend"' not in home and "THF" in home
     entries = app.dispatch("GET", "/entries", {}, Form({}), {}, user="Thad")
     assert "By day" in entries and "By job" in entries
     edit = app.dispatch("GET", "/edit/1", {}, Form({}), {}, user="Thad")
@@ -133,6 +134,17 @@ def test_stop_at_mobile_picker(root):
         app.dispatch("POST", "/stop", {}, Form({
             "at_picker": ["2026-12-01T11:15"], "next": ["/"]}), {}, user="Thad")
     assert Timer(root, "Thad").entry("Thad.md:1")["end"] == "2026-12-01T11:15"
+
+
+def test_delete_entry(root):
+    from datetime import datetime
+    from timr.writes import start
+    app = _app(root)
+    start(root, "Thad", "THF", "temp",
+          at=datetime(2026, 12, 1, 9, 0), now=datetime(2026, 12, 1, 9, 0))
+    with pytest.raises(Redirect):
+        app.dispatch("POST", "/edit/1/delete", {}, Form({}), {}, user="Thad")
+    assert Timer(root, "Thad").entry("Thad.md:1") is None
 
 
 def test_settings_page_and_save(root):

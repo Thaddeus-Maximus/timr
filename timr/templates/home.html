@@ -45,34 +45,17 @@
     </form>
   {% endif %}
   </div>
-  {% if open %}
-  <div class="clock" id="clock" data-start="{{ open.start }}">
-    <div class="dial">
-      <span class="mark top">12</span><span class="mark right">3</span>
-      <span class="mark bottom">6</span><span class="mark left">9</span>
-      <div class="hand hour" id="clock-hour"></div>
-      <div class="hand minute" id="clock-minute"></div>
-      <div class="pin"></div>
-    </div>
-    <div class="clock-total" id="clock-total">0h 0m</div>
-    <div class="clock-legend">minute hand: minutes · hour hand: hours</div>
-  </div>
-  {% endif %}
 </section>
 
 <section class="card activity">
-  <div class="titlebar"><h2>Activity</h2><span class="muted">{{ activity_hours }}h in the last 26 weeks</span></div>
+  <div class="titlebar"><h2>Activity</h2><span class="muted">{{ activity_hours }}h in the last 52 weeks</span></div>
   <div class="heatmap">
     <div class="weekdays"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
     <div class="weeks">
     {% for week in activity %}
-      <div class="week">{% for c in week %}<div class="cell level-{{ c.level }}{% if c.future %} future{% endif %}" style="background:{{ c.color }}" title="{{ c.label }}: {{ '%.1f'|format(c.hours) }}h"></div>{% endfor %}</div>
+      <div class="week">{% for c in week %}<div class="cell level-{{ c.level }}{% if c.future %} future{% endif %}" style="background:{{ c.color }}" title="{{ c.label }}: {{ '%.1f'|format(c.hours) }}h{% for j in c.jobs %} · {{ j[0] }} {{ '%.1f'|format(j[1]) }}h{% endfor %}"></div>{% endfor %}</div>
     {% endfor %}
     </div>
-  </div>
-  <div class="legend">Less
-    {% for n in range(5) %}<span class="cell level-{{ n }}"></span>{% endfor %}
-    More <span class="muted">· darkest = 12h/day</span>
   </div>
 </section>
 

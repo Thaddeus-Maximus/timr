@@ -211,7 +211,7 @@ class Timer:
         except ValueError:
             return False
 
-    def activity(self, weeks: int = 26) -> list[list[dict]]:
+    def activity(self, weeks: int = 52) -> list[list[dict]]:
         """Hours per day; each day's hue is the weighted blend of its job colors."""
         import math
 
@@ -230,10 +230,11 @@ class Timer:
         for r in self.q(sql, *args):
             hours = (r["minutes"] or 0) / 60
             color = rgb(self.config.job_color(r["job"]))
-            entry = mix.setdefault(r["day"], [0.0, [0.0, 0.0, 0.0]])
+            entry = mix.setdefault(r["day"], [0.0, [0.0, 0.0, 0.0], {}])
             entry[0] += hours
             for i in range(3):
                 entry[1][i] += color[i] * hours
+            entry[2][r["job"]] = entry[2].get(r["job"], 0.0) + hours
 
         today = date.today()
         start = today - timedelta(days=today.weekday() + (weeks - 1) * 7)
@@ -242,8 +243,10 @@ class Timer:
             column = []
             for d in range(7):
                 day = start + timedelta(weeks=w, days=d)
-                total, sums = mix.get(day.isoformat(), [0.0, [0, 0, 0]])
+                total, sums, jobs = mix.get(day.isoformat(), [0.0, [0, 0, 0], {}])
                 hours = total
+                job_hours = sorted(((k, round(v, 2)) for k, v in jobs.items()),
+                                   key=lambda kv: -kv[1])
                 level = 0 if hours <= 0 else min(4, math.ceil(hours / 3))
                 if level:
                     strength = level / 4
@@ -254,7 +257,7 @@ class Timer:
                     color = "#ebedf0"
                 column.append({"day": day, "label": day_label(day.isoformat()),
                                "hours": hours, "level": level, "future": day > today,
-                               "color": color})
+                               "color": color, "jobs": job_hours})
             grid.append(column)
         return grid
 

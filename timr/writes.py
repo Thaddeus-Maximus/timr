@@ -127,6 +127,17 @@ def stop(root: Path, user: str, at: datetime | None = None,
     return next(x for x in entries if x.line == line)
 
 
+def delete(root: Path, user: str, ref: str) -> None:
+    """Remove one time entry. Billed entries must be freed by voiding the bill."""
+    path, user, line = parse_ref(root, ref, user)
+    lines = read_lines(path)
+    e = _entry_at(lines, path, user, line)
+    if e.bill or e.status == "billed":
+        raise WriteError(f"entry is on a bill; void {e.bill or 'the bill'} first")
+    del lines[line - 1]
+    write_lines(path, lines)
+
+
 def mark(root: Path, user: str, ref: str, status: str) -> Entry:
     """Set an entry's exclusive status: pending, billed or ate."""
     if status not in _STATUSES:

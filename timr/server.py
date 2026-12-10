@@ -22,8 +22,8 @@ from .api import Timer
 from .model import format_day
 from .parse import parse_when
 from .paths import STATE_DIR
-from .writes import WriteError, add as write_add, edit as write_edit, mark as write_mark, \
-    start as write_start, stop as write_stop
+from .writes import WriteError, add as write_add, delete as write_delete, edit as write_edit, \
+    mark as write_mark, start as write_start, stop as write_stop
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "timr_user"
@@ -118,6 +118,7 @@ class App:
         ("GET", r"/hours", "entries"),
         ("GET", r"/edit/(?P<line>\d+)", "edit"),
         ("POST", r"/edit/(?P<line>\d+)", "edit_save"),
+        ("POST", r"/edit/(?P<line>\d+)/delete", "entry_delete"),
         ("POST", r"/start", "start"),
         ("POST", r"/add", "add"),
         ("POST", r"/stop", "stop"),
@@ -239,6 +240,13 @@ class App:
         if e is None:
             raise NotFound()
         return self.page("edit.html", user=user, e=e, jobs=t.jobs(), warnings=len(t.warnings()))
+
+    def r_entry_delete(self, line, user=None, **_):
+        if self._scoped(user) is None:
+            raise Redirect("/people")
+        write_delete(self.timer.root, user, f"{user}.md:{line}")
+        self.timer.refresh()
+        raise Redirect("/")
 
     def r_edit_save(self, line, form, user=None, **_):
         t = self._scoped(user)

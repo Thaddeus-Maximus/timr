@@ -19,6 +19,9 @@
     <div class="row"><button type="submit" class="btn primary">Save</button>
       <a class="btn" href="/entries">Cancel</a></div>
   </form>
+  <form method="post" action="/edit/{{ e.line }}/delete" onsubmit="return confirm('Delete this entry?');" style="margin-top:12px">
+    <button type="submit" class="btn danger">Delete entry</button>
+  </form>
   <p class="muted mono">{{ e.raw }}</p>
 </section>
 {% endblock %}

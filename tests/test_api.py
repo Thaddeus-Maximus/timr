@@ -49,7 +49,7 @@ def test_search_and_sort(seeded):
 
 def test_activity_heatmap(seeded):
     grid = Timer(seeded, "Thad").activity()
-    assert len(grid) == 26 and all(len(week) == 7 for week in grid)
+    assert len(grid) == 52 and all(len(week) == 7 for week in grid)
     cells = [c for week in grid for c in week]
     day = next(c for c in cells if c["label"] == "2026DEC01")
     assert day["hours"] == 2 and day["level"] == 1
