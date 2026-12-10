@@ -139,6 +139,7 @@ def test_settings_page_and_save(root):
     app = _app(root)
     html = app.dispatch("GET", "/settings", {}, Form({}), {})
     assert "Job code colors" in html and "Invoice number format" in html
+    assert "Download a backup" in html
     with pytest.raises(Redirect):
         app.dispatch("POST", "/settings", {}, Form({
             "timezone": ["UTC"], "round": ["15m"], "user": ["Thad"],
@@ -150,7 +151,7 @@ def test_settings_page_and_save(root):
     cfg = config.load(root)
     assert cfg.get("timezone") == "UTC" and cfg.rounding == 15
     assert cfg.invoice_format == "HE-{seq:04d}" and cfg.invoice_start() == 7
-    assert cfg.job_color("THF/SSACT") == "#5b3a1e"
+    assert cfg.job_color("THF/SSACT") == "#3d2e17"
     assert cfg.job_color("SC") == "#123456"
     assert cfg.business()["name"] == "Me"
 

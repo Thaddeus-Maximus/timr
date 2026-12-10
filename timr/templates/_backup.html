@@ -1,0 +1,28 @@
+<section class="card narrow">
+  <p class="eyebrow">Export</p>
+  <h2>Download a backup</h2>
+  <p class="desc">A single .zip with every person's hours, clients, items, bills,
+  receipts and <span class="mono">timr.yaml</span>. The disposable SQLite index and
+  hidden files are left out.</p>
+  <p class="muted">{{ count }} files · {{ size }} bytes</p>
+  <a class="btn primary wide" href="/backup/export">Download .zip</a>
+</section>
+
+<section class="card narrow">
+  <p class="eyebrow">Import</p>
+  <h2>Restore from a backup</h2>
+  <p class="desc">Files from the archive are merged into the data root. Unsafe
+  entries are refused individually; the rest still import. The index rebuilds
+  automatically.</p>
+  {% if result %}<p class="notice">{{ result }}</p>{% endif %}
+  <form method="post" action="/backup/import" enctype="multipart/form-data" class="stack">
+    <label>Backup .zip <input type="file" name="zip" accept=".zip,application/zip" required></label>
+    <label>Existing files
+      <select name="mode">
+        <option value="overwrite">Overwrite them</option>
+        <option value="skip">Keep mine (skip)</option>
+      </select>
+    </label>
+    <button type="submit" class="btn primary wide">Import backup</button>
+  </form>
+</section>

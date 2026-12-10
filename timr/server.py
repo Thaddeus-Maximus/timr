@@ -339,7 +339,7 @@ class App:
 
     def r_bills(self, query, **_):
         t = self.timer
-        status = query.get("status", "all")
+        status = query.get("status", "active")
         client = query.get("client", "")
         return self.page("bills.html", **self._bctx(
             bills=t.bills(status, client or None), clients=t.clients(), aging=t.aging(),
@@ -428,10 +428,11 @@ class App:
         return "application/pdf", pdf_mod.render(b)
 
     # --- settings -------------------------------------------------------------
-    def r_settings(self, **_):
+    def r_settings(self, query, **_):
         cfg = self.timer.config
         return self.page("settings.html", **self._bctx(
-            config=cfg, colors=cfg.colors, palette=sorted(config_mod.COLOR_NAMES)))
+            config=cfg, colors=cfg.colors, palette=sorted(config_mod.COLOR_NAMES),
+            **self._backup_ctx(query)))
 
     def r_settings_save(self, form, **_):
         keys = ("timezone", "round", "user", "default_terms", "invoice_format",
@@ -549,7 +550,7 @@ class App:
                          warnings=len(self.timer.warnings()))
 
     # --- backup --------------------------------------------------------------
-    def r_backup(self, query, **_):
+    def _backup_ctx(self, query) -> dict:
         files = backup.source_files(self.timer.root)
         size = sum(p.stat().st_size for p in files)
         result = ""
@@ -564,8 +565,10 @@ class App:
             if n("rejected"):
                 parts.append(f"{n('rejected')} refused")
             result = "Imported: " + ", ".join(parts)
-        return self.page("backup.html", **self._bctx(
-            count=len(files), size=f"{size:,}", result=result))
+        return {"count": len(files), "size": f"{size:,}", "result": result}
+
+    def r_backup(self, query, **_):
+        return self.page("backup.html", **self._bctx(**self._backup_ctx(query)))
 
     def r_backup_export(self, **_):
         dest = Path(tempfile.gettempdir()) / f"timr-backup-{os.getpid()}-{time.time_ns()}.zip"
@@ -596,7 +599,7 @@ class App:
     def r_manifest(self, **_):
         return ("application/manifest+json", json.dumps({
             "name": "timr", "short_name": "timr", "start_url": "/",
-            "display": "standalone", "background_color": "#f7f7f4", "theme_color": "#5b3a1e",
+            "display": "standalone", "background_color": "#f7f7f4", "theme_color": "#3d2e17",
             "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
         }))
 

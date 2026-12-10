@@ -59,8 +59,10 @@ def test_bills_sort_active_first(root):
     for number, status in (("INV-0001", "paid"), ("INV-0002", "draft"),
                            ("INV-0003", "void"), ("INV-0004", "sent")):
         billing.save_bill(root, number, {"number": number, "client": "THF", "status": status})
-    assert [b["number"] for b in Timer(root).bills()] == ["INV-0004", "INV-0002",
-                                                          "INV-0003", "INV-0001"]
+    t = Timer(root)
+    assert [b["number"] for b in t.bills("all")] == ["INV-0004", "INV-0002",
+                                                     "INV-0003", "INV-0001"]
+    assert [b["number"] for b in t.bills()] == ["INV-0004", "INV-0002"]
 
 
 def test_open_entry_and_warnings(root):

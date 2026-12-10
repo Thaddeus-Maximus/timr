@@ -1,5 +1,6 @@
 import pytest
 
+from timr import billing
 from timr.api import Timer
 from timr.server import App, Form, Redirect
 from timr.writes_billing import save_client
@@ -10,6 +11,18 @@ def app_with_client(seeded):
     save_client(seeded, "THF", {"name": "THF Inc", "address": "1 Main St",
                                 "prefixes": ["THF"], "rate": 100})
     return App(Timer(seeded))
+
+
+def test_bills_default_to_active_only(app_with_client):
+    app = app_with_client
+    for number, status in (("INV-0001", "paid"), ("INV-0002", "draft")):
+        billing.save_bill(app_with_client.timer.root, number,
+                          {"number": number, "client": "THF", "status": status})
+    app_with_client.timer.refresh()
+    active = app.dispatch("GET", "/bills", {}, Form({}), {})
+    assert "INV-0002" in active and "INV-0001" not in active
+    everything = app.dispatch("GET", "/bills", {"status": "all"}, Form({}), {})
+    assert "INV-0001" in everything and "INV-0002" in everything
 
 
 def test_billing_pages(app_with_client):

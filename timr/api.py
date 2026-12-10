@@ -267,10 +267,12 @@ class Timer:
         rows = self.q("SELECT * FROM items WHERE id=?", name)
         return dict(rows[0]) if rows else None
 
-    def bills(self, status: str | None = None, client: str | None = None) -> list[dict]:
+    def bills(self, status: str | None = "active", client: str | None = None) -> list[dict]:
         sql = "SELECT * FROM bills WHERE 1=1"
         args: list = []
-        if status and status != "all":
+        if status == "active":
+            sql += " AND status IN ('draft','sent')"
+        elif status and status != "all":
             sql += " AND status = ?"
             args.append(status)
         if client:

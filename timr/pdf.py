@@ -25,7 +25,7 @@ pdfmetrics.registerFontFamily("Lexend", normal="Lexend", bold="Lexend-SemiBold",
                               italic="Lexend", boldItalic="Lexend-SemiBold")
 
 # Palette from thadhughes.xyz
-BROWN = colors.HexColor("#5b3a1e")
+BROWN = colors.HexColor("#3d2e17")
 ORANGE = colors.HexColor("#ff6600")
 YELLOW = colors.HexColor("#ffd632")
 INK = colors.HexColor("#1a1a1a")

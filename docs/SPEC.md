@@ -79,7 +79,7 @@ A person is any `.md` file directly in the data root; its stem is their name.
   only. They are display-only: the files and the index are untouched. The
   **Settings** page edits all of `timr.yaml` (including these rules) with a
   round-trip YAML write, preserving comments and unknown keys.
-- The UI and invoice accent is dark walnut `#5b3a1e`; the Hughes logo keeps its
+- The UI and invoice accent is dark walnut `#3d2e17`; the Hughes logo keeps its
   own colors.
 - Entries can be sorted by any column (server-side, bookmarkable) and filtered
   by text, job and status; bulk marking applies to explicitly checked rows.
