@@ -18,19 +18,19 @@ def client_root(seeded):
 def test_create_bill_groups_hours_and_items(client_root):
     create_item(client_root, {"date": "2026-12-01", "description": "Hose reel",
                               "client": "THF", "amount": 40, "vendor": "Store"})
-    number = create_bill(client_root, ["Thad.md:1", "Thad.md:2", "items/2026-12-01-hose-reel.md"])
+    number = create_bill(client_root, ["Thad.md:1", "Thad.md:2", "items/2026DEC01-hose-reel.md"])
     assert number == "INV-0001"
     bill = billing.load_bill(client_root, number)
     assert bill["status"] == "draft"
     assert bill["entries"] == ["Thad.md:1", "Thad.md:2"]
-    assert bill["items"] == ["items/2026-12-01-hose-reel.md"]
+    assert bill["items"] == ["items/2026DEC01-hose-reel.md"]
     assert len(bill["lines"]) == 3           # THF, THF/SSACT, item
     assert all(l["amount"] > 0 for l in bill["lines"])
     assert bill["due"] > bill["issued"]
     send_bill(client_root, number)
-    assert Timer(client_root).item("2026-12-01-hose-reel")["status"] == "billed"
-    assert Timer(client_root).item("2026-12-01-hose-reel")["bill"] == number
-    assert billing.load_item(client_root, "2026-12-01-hose-reel")["bill"] == number
+    assert Timer(client_root).item("2026DEC01-hose-reel")["status"] == "billed"
+    assert Timer(client_root).item("2026DEC01-hose-reel")["bill"] == number
+    assert billing.load_item(client_root, "2026DEC01-hose-reel")["bill"] == number
     assert billing.bill_totals(bill)["balance"] == billing.bill_totals(bill)["subtotal"]
 
 

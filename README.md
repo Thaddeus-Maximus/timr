@@ -127,10 +127,12 @@ seconds.
 One line per hour in each person's file:
 
 ```
-@2026-12-02 09:00-11:30 THF/SSACT - reviewed the subactor lease #billed
-@2026-12-02 13:00- THF/SSACT - follow-up call
+@2026DEC02 09:00-11:30 THF/SSACT - reviewed the subactor lease #billed
+@2026DEC02 13:00- THF/SSACT - follow-up call
 ```
 
+- Dates are written `YYYYMONDD` (e.g. `2026DEC02`). `2026-12-02` is accepted on
+  input and converted when the line is next written.
 - `HH:MM-` with no end means that person's timer is still running.
 - Job codes are plain slash-delimited text; nested codes roll up, so
   `THF/SSACT` also counts toward `THF`.

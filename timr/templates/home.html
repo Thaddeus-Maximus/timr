@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% macro dt(name, value='', native_value='') %}
 <div class="dtfield" data-dt="{{ name }}">
-  <input type="text" class="dt-text" name="{{ name }}" value="{{ value }}" placeholder="YYYY-MM-DD HH:MM or 'now'" autocomplete="off">
+  <input type="text" class="dt-text" name="{{ name }}" value="{{ value }}" placeholder="YYYYMONDD HH:MM or 'now'" autocomplete="off">
   <input type="datetime-local" class="dt-native" name="{{ name }}_picker" step="60" value="{{ native_value }}">
   <button type="button" class="btn mini dt-now">Now</button>
 </div>
@@ -23,7 +23,7 @@
     <form method="post" action="/stop" class="stack subtle">
       <input type="hidden" name="next" value="/">
       <label>Description <input name="description" value="{{ open.description }}"></label>
-      <label>Stop at {{ dt('at', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
+      <label>Stop at {{ dt('at', now().strftime('%Y%m%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
       <button type="submit" class="btn wide">Stop at…</button>
     </form>
   {% else %}
@@ -36,13 +36,29 @@
       <label>Description <input name="description" placeholder="what you worked on"></label>
       <label>Start at (blank = now) {{ dt('at') }}</label>
       <div class="stop-fields" id="stop-fields" hidden>
-        <label>Stop at {{ dt('end', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
+        <label>Stop at {{ dt('end', now().strftime('%Y%m%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
         <p class="form-error" id="form-error" hidden></p>
         <button type="submit" class="btn wide" formaction="/add">Record event</button>
       </div>
       <button type="submit" class="btn primary wide">Start timer</button>
     </form>
   {% endif %}
+</section>
+
+<section class="card activity">
+  <div class="titlebar"><h2>Activity</h2><span class="muted">{{ activity_hours }}h in the last 26 weeks</span></div>
+  <div class="heatmap">
+    <div class="weekdays"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
+    <div class="weeks">
+    {% for week in activity %}
+      <div class="week">{% for c in week %}<div class="cell level-{{ c.level }}{% if c.future %} future{% endif %}" title="{{ c.label }}: {{ '%.1f'|format(c.hours) }}h"></div>{% endfor %}</div>
+    {% endfor %}
+    </div>
+  </div>
+  <div class="legend">Less
+    {% for n in range(5) %}<span class="cell level-{{ n }}"></span>{% endfor %}
+    More <span class="muted">· darkest = 12h/day</span>
+  </div>
 </section>
 
 <section class="card">
@@ -69,51 +85,44 @@
       <select name="client" title="client for new bill"><option value="">infer client</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select>
       <button type="submit" formaction="/bills/new" class="btn primary">Bill selected</button>
     </div>
+    <div class="table-scroll">
     <table data-sort-table>
       <thead><tr>
-        <th></th>
-        <th data-sortkey="ref"><span>Ref</span><span class="arrow"></span></th>
-        <th data-sortkey="type"><span>Type</span><span class="arrow"></span></th>
-        <th data-sortkey="day"><span>Day</span><span class="arrow"></span></th>
-        <th data-sortkey="start"><span>When</span><span class="arrow"></span></th>
+        <th data-sortkey="label"><span>Day</span><span class="arrow"></span></th>
         <th data-sortkey="duration"><span>Time / Amount</span><span class="arrow"></span></th>
         <th data-sortkey="job"><span>Job / Client</span><span class="arrow"></span></th>
         <th data-sortkey="description"><span>Description</span><span class="arrow"></span></th>
         <th data-sortkey="status"><span>Status</span><span class="arrow"></span></th>
         <th><span>Receipt</span></th>
+        <th></th>
       </tr></thead>
       <tbody>
       {% for e in entries %}
-        <tr>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="{{ e.ref }}"></td>
-          <td class="mono" data-sort="{{ e.line }}"><a href="/edit/{{ e.line }}">{{ e.ref }}</a></td>
-          <td data-sort="time">Time</td>
-          <td data-sort="{{ e.day }}">{{ e.day }}</td>
-          <td class="mono" data-sort="{{ e.start }}">{{ e.start[11:] }}</td>
+        <tr data-href="/edit/{{ e.line }}">
+          <td class="mono" data-sort="{{ e.start }}">{{ e.label }}</td>
           <td class="mono" data-sort="{{ e.minutes if e.minutes is not none else 9999999 }}">{{ e.duration }}</td>
           <td data-sort="{{ e.job }}"><span class="jobchip" style="{{ job_style(e.job) }}">{{ e.job }}</span></td>
           <td data-sort="{{ e.description }}">{{ e.description }}</td>
           <td data-sort="{{ e.status }}"><span class="tag {{ e.status }}">{{ e.status if e.status != 'pending' else '-' }}</span>{% if e.billed_by %} <span class="muted mono">{{ e.billed_by }}</span>{% endif %}</td>
           <td class="mono">-</td>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="{{ e.ref }}"></td>
         </tr>
       {% endfor %}
       {% for i in items %}
-        <tr>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="items/{{ i.id }}.md"></td>
-          <td class="mono" data-sort="items/{{ i.id }}.md"><a href="/items/{{ i.id|q }}/edit">items/{{ i.id }}</a></td>
-          <td data-sort="item">Item</td>
-          <td data-sort="{{ i.date }}">{{ i.date }}</td>
-          <td class="mono" data-sort="">-</td>
+        <tr data-href="/items/{{ i.id|q }}/edit">
+          <td class="mono" data-sort="{{ i.date }}">{{ i.label }}</td>
           <td class="mono" data-sort="{{ i.amount }}">${{ '%.2f'|format(i.amount or 0) }}</td>
           <td data-sort="{{ i.client }} {{ i.job }}">{% if i.job %}<span class="jobchip" style="{{ job_style(i.job) }}">{{ i.job }}</span>{% else %}{{ i.client }}{% endif %}</td>
           <td data-sort="{{ i.description }}">{{ i.description }}{% if i.vendor %} · {{ i.vendor }}{% endif %}</td>
           <td data-sort="{{ i.status }}"><span class="tag {{ i.status }}">{{ i.status if i.status != 'pending' else '-' }}</span>{% if i.bill %} <span class="muted mono">{{ i.bill }}</span>{% endif %}</td>
-          <td>{% if i.receipt %}<a href="/items/{{ i.id|q }}/receipt">receipt</a>{% else %}-{% endif %}</td>
+          <td>{% if i.receipt %}<a href="/items/{{ i.id|q }}/receipt">{{ i.receipt }}</a>{% else %}-{% endif %}</td>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="items/{{ i.id }}.md"></td>
         </tr>
       {% endfor %}
-      {% if not entries and not items %}<tr><td colspan="10" class="empty">No entries or items yet. Start a timer or add an item.</td></tr>{% endif %}
+      {% if not entries and not items %}<tr><td colspan="7" class="empty">No entries or items yet. Start a timer or add an item.</td></tr>{% endif %}
       </tbody>
     </table>
+    </div>
   </form>
 </section>
 

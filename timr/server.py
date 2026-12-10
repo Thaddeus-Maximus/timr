@@ -19,6 +19,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 
 from . import backup, billing, config as config_mod, pdf as pdf_mod, writes_billing, writes_config
 from .api import Timer
+from .model import format_day
 from .parse import parse_when
 from .paths import STATE_DIR
 from .writes import WriteError, add as write_add, edit as write_edit, mark as write_mark, \
@@ -88,7 +89,11 @@ class App:
                                trim_blocks=True, lstrip_blocks=True)
         self.env.globals.update(app=self, now=datetime.now, static=self.static_url,
                                 job_style=self.job_style)
-        self.env.filters.update(q=lambda s: quote(str(s)))
+        self.env.filters.update(
+            q=lambda s: quote(str(s)),
+            day=lambda v: format_day(billing.as_date(v)) if billing.as_date(v) else str(v or ""),
+            iso=lambda v: billing.as_date(v).isoformat() if billing.as_date(v) else str(v or ""),
+        )
 
     def job_style(self, job: str) -> str:
         """Inline CSS for a job chip, from the regex rules in timr.yaml."""
@@ -200,7 +205,10 @@ class App:
             needle = q.strip().lower()
             items = [i for i in items if needle in
                      f"{i['description']} {i['vendor']} {i['client']} {i['job']}".lower()]
+        activity = t.activity()
+        activity_hours = round(sum(c["hours"] for week in activity for c in week), 1)
         return self.page("home.html", user=user, open=t.open_entry(), entries=rows, items=items,
+                         activity=activity, activity_hours=activity_hours,
                          job=job, status=status, q=q, jobs=t.jobs(), clients=self.timer.clients(),
                          back="/?" + urlencode({k: v for k, v in query.items() if v}),
                          totals=t.totals(), summary=t.summary(),

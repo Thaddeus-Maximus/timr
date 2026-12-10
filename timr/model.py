@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -69,6 +70,47 @@ class Entry:
         if h:
             return f"{h}h"
         return f"{mm}m"
+
+
+_MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
+
+
+def format_day(value: date | datetime | str) -> str:
+    """Canonical date: 2026DEC09 (also used in entries and item files)."""
+    d = parse_day(value)
+    return f"{d.year:04d}{_MONTHS[d.month - 1]}{d.day:02d}" if d else str(value)
+
+
+def parse_day(value) -> date | None:
+    """Accept YYYY-MM-DD, YYYYMONDD, YYYY-MON-DD, date or datetime."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    s = str(value or "").strip()
+    if not s:
+        return None
+    try:
+        return date.fromisoformat(s[:10])
+    except ValueError:
+        pass
+    m = re.fullmatch(r"(\d{4})-?([A-Za-z]{3})-?(\d{1,2})", s)
+    if m:
+        try:
+            month = _MONTHS.index(m.group(2).upper()) + 1
+            return date(int(m.group(1)), month, int(m.group(3)))
+        except ValueError:
+            return None
+    return None
+
+
+def day_label(day: str, when: str | None = None) -> str:
+    """2026-12-09 + 14:30 -> 2026DEC09-14:30; date-only -> 2026DEC09."""
+    d = parse_day(day)
+    if d is None:
+        return str(day)
+    out = format_day(d)
+    return f"{out}-{when[:5]}" if when else out
 
 
 def duration_text(minutes: float | None, rounding: int = 0) -> str:

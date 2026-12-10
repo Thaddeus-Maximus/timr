@@ -6,7 +6,7 @@
   <form method="post" action="/bills/{{ bill.number|q }}/edit" class="stack">
     <div class="row">
       <label>Client <select name="client">{% for c in clients %}<option value="{{ c.id }}" {% if c.id == bill.client %}selected{% endif %}>{{ c.name or c.id }}</option>{% endfor %}</select></label>
-      <label>Issued <input name="issued" type="date" value="{{ bill.issued }}"></label>
+      <label>Issued <input name="issued" type="date" value="{{ bill.issued|iso }}"></label>
       <label>Terms <input name="terms" value="{{ bill.terms }}" placeholder="net30"></label>
     </div>
     <div class="table-scroll">

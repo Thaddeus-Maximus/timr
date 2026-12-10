@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import config as config_mod, frontmatter
+from .model import format_day, parse_day
 from .paths import atomic_write
 
 STATUS = ("pending", "billed", "ate")
@@ -17,16 +18,7 @@ def _str(v) -> str:
 
 
 def as_date(v) -> date | None:
-    if isinstance(v, datetime):
-        return v.date()
-    if isinstance(v, date):
-        return v
-    if isinstance(v, str):
-        try:
-            return date.fromisoformat(v.strip()[:10])
-        except ValueError:
-            return None
-    return None
+    return parse_day(v)
 
 
 def money(v) -> str:
@@ -125,6 +117,8 @@ def save_item(root: Path, name: str, fields: dict, body: str = "") -> Path:
     ensure_dirs(root)
     p = root / "items" / f"{name}.md"
     clean = {k: v for k, v in fields.items() if k not in ("id", "body", "ref", "bill_by") and v not in (None, "")}
+    if clean.get("date"):
+        clean["date"] = format_day(clean["date"])
     atomic_write(p, frontmatter.dump(clean, (body or "").strip() + "\n" if body else ""))
     return p
 
@@ -132,10 +126,10 @@ def save_item(root: Path, name: str, fields: dict, body: str = "") -> Path:
 def item_stem(date_value, description: str, existing: set[str]) -> str:
     day = as_date(date_value) or date.today()
     base = re.sub(r"[^a-z0-9]+", "-", (description or "item").lower()).strip("-")[:40] or "item"
-    stem = f"{day:%Y-%m-%d}-{base}"
+    stem = f"{format_day(day)}-{base}"
     n = 2
     while stem in existing:
-        stem = f"{day:%Y-%m-%d}-{base}-{n}"
+        stem = f"{format_day(day)}-{base}-{n}"
         n += 1
     return stem
 
@@ -229,6 +223,12 @@ def save_bill(root: Path, number: str, fields: dict, body: str = "") -> Path:
     ensure_dirs(root)
     p = root / "bills" / f"{number}.md"
     clean = {k: v for k, v in fields.items() if k not in ("number", "body") and v not in (None, "")}
+    for key in ("issued", "due"):
+        if clean.get(key):
+            clean[key] = format_day(clean[key])
+    for pay in clean.get("payments") or []:
+        if pay.get("date"):
+            pay["date"] = format_day(pay["date"])
     atomic_write(p, frontmatter.dump(clean, (body or "").strip() + "\n" if body else ""))
     return p
 

@@ -34,7 +34,9 @@ A person is any `.md` file directly in the data root; its stem is their name.
 @2026-12-02 09:00-11:30 THF/SSACT - reviewed the lease #billed
 ```
 
-- `@` + ISO day + start time + optional `-end` + job code + description.
+- `@` + day in `YYYYMONDD` + start time + optional `-end` + job code +
+  description. `YYYY-MM-DD` is accepted when parsing and rewritten to
+  `YYYYMONDD` on the next save. Display uses `YYYYMONDD` everywhere.
 - A trailing `-` (no end) means the timer is still running. Only one open hour
   per person may exist.
 - An end time earlier than the start is treated as the next day.

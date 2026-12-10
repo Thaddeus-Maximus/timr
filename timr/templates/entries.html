@@ -41,7 +41,7 @@
         <tr>
           <td><input type="checkbox" class="rowcheck" name="refs" value="{{ e.ref }}"></td>
           <td class="mono" data-sort="{{ e.line }}"><a href="/edit/{{ e.line }}">{{ e.ref }}</a></td>
-          <td data-sort="{{ e.day }}">{{ e.day }}</td>
+          <td data-sort="{{ e.day }}">{{ e.day|day }}</td>
           <td class="mono" data-sort="{{ e.start }}">{{ e.start[11:] }}</td>
           <td class="mono" data-sort="{{ e.minutes if e.minutes is not none else 9999999 }}">{{ e.duration }}</td>
           <td data-sort="{{ e.job }}"><span class="jobchip" style="{{ job_style(e.job) }}">{{ e.job }}</span></td>
@@ -59,7 +59,7 @@
     <div>
       <h2>By day</h2>
       <table><tbody>{% for d in by_day %}
-        <tr><td>{{ d.day }}</td><td class="mono">{{ d.duration }}</td><td class="muted">{{ d.count }}</td></tr>
+        <tr><td>{{ d.day|day }}</td><td class="mono">{{ d.duration }}</td><td class="muted">{{ d.count }}</td></tr>
       {% else %}<tr><td class="empty">none</td></tr>{% endfor %}</tbody></table>
     </div>
     <div>

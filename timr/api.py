@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import config as config_mod
 from .index import Index
-from .model import duration_text, round_minutes
+from .model import day_label, duration_text, round_minutes
 from .paths import user_path, users as file_users
 
 SORTS = {
@@ -62,6 +62,7 @@ class Timer:
             "job": r["job"], "description": r["description"], "status": r["status"],
             "minutes": m, "rounded": rm, "duration": duration_text(m, self.rounding),
             "open": bool(r["open"]), "raw": r["raw"], "billed_by": r["billed_by"],
+            "label": day_label(r["day"], r["start"][11:] if r["start"] else None),
         }
 
     def users(self) -> list[str]:
@@ -187,7 +188,7 @@ class Timer:
             a = acc.setdefault(r["day"], [0.0, 0])
             a[0] += r["minutes"]
             a[1] += 1
-        return [{"day": d, "minutes": v[0], "count": v[1],
+        return [{"day": d, "label": day_label(d), "minutes": v[0], "count": v[1],
                  "duration": duration_text(v[0], self.rounding)}
                 for d, v in sorted(acc.items())]
 
@@ -208,6 +209,25 @@ class Timer:
             return user_path(self.root, self.user or "").exists()
         except ValueError:
             return False
+
+    def activity(self, weeks: int = 26) -> list[list[dict]]:
+        """GitHub-style hourly activity: 7 day cells per column, darkest at 12h."""
+        import math
+        totals = {r["day"]: r["minutes"] for r in self.by_day()}
+        today = date.today()
+        start = today - timedelta(days=today.weekday() + (weeks - 1) * 7)
+        grid = []
+        for w in range(weeks):
+            column = []
+            for d in range(7):
+                day = start + timedelta(weeks=w, days=d)
+                minutes = totals.get(day.isoformat(), 0) or 0
+                hours = minutes / 60
+                level = 0 if hours <= 0 else min(4, math.ceil(hours / 3))
+                column.append({"day": day, "label": day_label(day.isoformat()),
+                               "hours": hours, "level": level, "future": day > today})
+            grid.append(column)
+        return grid
 
     # --- billing -------------------------------------------------------------
     def clients(self) -> list[dict]:
@@ -236,7 +256,12 @@ class Timer:
             sql += " AND client = ?"
             args.append(client)
         sql += " ORDER BY date DESC, id DESC"
-        return [dict(r) for r in self.q(sql, *args)]
+        out = []
+        for r in self.q(sql, *args):
+            d = dict(r)
+            d["label"] = day_label(d.get("date") or "")
+            out.append(d)
+        return out
 
     def item(self, name: str) -> dict | None:
         rows = self.q("SELECT * FROM items WHERE id=?", name)
@@ -251,7 +276,8 @@ class Timer:
         if client:
             sql += " AND client = ?"
             args.append(client)
-        sql += " ORDER BY number DESC"
+        sql += (" ORDER BY CASE WHEN status IN ('void','paid') THEN 1 ELSE 0 END, "
+                "number DESC")
         return [dict(r) for r in self.q(sql, *args)]
 
     def bill(self, number: str) -> dict | None:

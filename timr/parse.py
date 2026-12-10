@@ -13,11 +13,11 @@ from datetime import date, datetime, time, timedelta
 
 from dateutil import parser as du
 
-from .model import Entry, Warning
+from .model import Entry, Warning, format_day, parse_day
 
 STATUS_TAGS = {"billed", "ate"}
 _LINE = re.compile(
-    r"^@\s*(?P<day>\d{4}-\d{2}-\d{2})\s+(?P<start>\d{1,2}:\d{2})"
+    r"^@\s*(?P<day>\d{4}(?:-?[A-Za-z]{3}-?\d{1,2}|-\d{2}-\d{2}))\s+(?P<start>\d{1,2}:\d{2})"
     r"\s*(?P<endpart>-\s*\d{1,2}:\d{2}|-)?(?:\s+|$)"
     r"(?P<job>\S+)(?:\s+(?P<desc>.*))?$"
 )
@@ -83,9 +83,8 @@ def parse_line(raw: str, path: str, line: int, user: str = "") -> tuple[Entry | 
     if not m:
         return None, [Warning(path, line, "bad-line", "error",
                               "expected: @YYYY-MM-DD HH:MM[-HH:MM] JOB [description]")]
-    try:
-        day = date.fromisoformat(m.group("day"))
-    except ValueError:
+    day = parse_day(m.group("day"))
+    if day is None:
         return None, [Warning(path, line, "bad-date", "error", f"not a date: {m.group('day')}")]
     start = _clock(m.group("start"))
     if start is None:
@@ -138,7 +137,7 @@ def parse_text(text: str, path: str = "times.md", user: str = "") -> tuple[list[
 def format_line(day: date, start: time, end: time | None, job: str,
                 description: str = "", status: str = "pending", bill: str = "") -> str:
     """The canonical text of one entry line."""
-    stamp = f"@{day:%Y-%m-%d} {start:%H:%M}-" + (f"{end:%H:%M}" if end else "")
+    stamp = f"@{format_day(day)} {start:%H:%M}-" + (f"{end:%H:%M}" if end else "")
     out = f"{stamp} {job.strip()}"
     desc = " ".join(description.split())
     if desc:

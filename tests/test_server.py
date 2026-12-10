@@ -35,7 +35,8 @@ def test_home_includes_items_and_no_quick_mark_buttons(seeded):
                          "client": "THF", "amount": 12})
     app = _app(seeded)
     home = app.dispatch("GET", "/", {}, Form({}), {}, user="Thad")
-    assert "items/2026-12-01-bolts.md" in home and ">Item<" in home
+    assert "items/2026DEC01-bolts.md" in home and "data-href=" in home
+    assert ">Item<" not in home
     assert "Bill selected" in home
     entries = app.dispatch("GET", "/entries", {}, Form({}), {}, user="Thad")
     items = app.dispatch("GET", "/items", {}, Form({}), {})

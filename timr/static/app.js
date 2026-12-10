@@ -46,6 +46,14 @@
   boxes.forEach(function (b) { b.addEventListener("change", selectionChanged); });
   selectionChanged();
 
+  document.querySelectorAll("tr[data-href]").forEach(function (row) {
+    row.style.cursor = "pointer";
+    row.addEventListener("click", function (e) {
+      if (e.target.closest("input, button, a, label")) return;
+      location.href = row.dataset.href;
+    });
+  });
+
   var here = location.pathname;
   document.querySelectorAll("[data-match]").forEach(function (a) {
     var active = a.dataset.match.split(/\s+/).some(function (m) {

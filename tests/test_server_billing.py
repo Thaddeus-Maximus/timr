@@ -29,8 +29,8 @@ def test_item_upload_and_receipt(app_with_client):
             "amount": ["25"], "status": ["pending"]}),
             {"receipt": ("scan.jpg", b"image-bytes")})
     items = app.timer.items()
-    assert len(items) == 1 and items[0]["receipt"] == "2026-12-01-materials.jpg"
-    kind, path = app.dispatch("GET", "/items/2026-12-01-materials/receipt", {}, Form({}), {})
+    assert len(items) == 1 and items[0]["receipt"] == "2026DEC01-materials.jpg"
+    kind, path = app.dispatch("GET", "/items/2026DEC01-materials/receipt", {}, Form({}), {})
     assert kind == "file" and path.read_bytes() == b"image-bytes"
 
 

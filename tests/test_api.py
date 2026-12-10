@@ -1,3 +1,4 @@
+from timr import billing
 from timr.api import Timer
 
 
@@ -44,6 +45,22 @@ def test_search_and_sort(seeded):
     assert [e["job"] for e in t.entries(q="THF")] == ["THF", "THF/SSACT"]
     assert [e["job"] for e in t.entries(sort="job", desc=True)] == ["THF/SSACT", "THF", "OTHER"]
     assert [e["job"] for e in t.entries(sort="duration", desc=True)] == ["THF", "THF/SSACT", "OTHER"]
+
+
+def test_activity_heatmap(seeded):
+    grid = Timer(seeded, "Thad").activity()
+    assert len(grid) == 26 and all(len(week) == 7 for week in grid)
+    cells = [c for week in grid for c in week]
+    day = next(c for c in cells if c["label"] == "2026DEC01")
+    assert day["hours"] == 2 and day["level"] == 1
+
+
+def test_bills_sort_active_first(root):
+    for number, status in (("INV-0001", "paid"), ("INV-0002", "draft"),
+                           ("INV-0003", "void"), ("INV-0004", "sent")):
+        billing.save_bill(root, number, {"number": number, "client": "THF", "status": status})
+    assert [b["number"] for b in Timer(root).bills()] == ["INV-0004", "INV-0002",
+                                                          "INV-0003", "INV-0001"]
 
 
 def test_open_entry_and_warnings(root):

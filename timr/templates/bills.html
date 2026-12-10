@@ -15,7 +15,7 @@
         <td class="mono"><a href="/bills/{{ b.number|q }}">{{ b.number }}</a></td>
         <td>{{ b.client }}</td>
         <td><span class="tag {{ 'billed' if b.status == 'paid' else b.status }}">{{ b.status }}</span></td>
-        <td>{{ b.issued }}</td><td>{{ b.due }}</td>
+        <td>{{ b.issued|day }}</td><td>{{ b.due|day }}</td>
         <td class="mono">${{ '%.2f'|format(b.subtotal or 0) }}</td>
         <td class="mono">${{ '%.2f'|format(b.paid or 0) }}</td>
         <td class="mono"><b>${{ '%.2f'|format(b.balance or 0) }}</b></td>
@@ -27,7 +27,7 @@
   <h2>Outstanding by client</h2>
   <table><thead><tr><th>Client</th><th>Bills</th><th>Balance</th><th>Oldest due</th></tr></thead>
     <tbody>{% for a in aging %}
-      <tr><td>{{ a.client }}</td><td>{{ a.n }}</td><td class="mono">${{ '%.2f'|format(a.due or 0) }}</td><td>{{ a.oldest }}</td></tr>
+      <tr><td>{{ a.client }}</td><td>{{ a.n }}</td><td class="mono">${{ '%.2f'|format(a.due or 0) }}</td><td>{{ a.oldest|day }}</td></tr>
     {% else %}<tr><td colspan="4" class="empty">Nothing outstanding.</td></tr>{% endfor %}</tbody>
   </table>
 </section>
