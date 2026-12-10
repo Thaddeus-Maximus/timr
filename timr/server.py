@@ -300,18 +300,28 @@ class App:
         keys = ("kind", "description", "job", "hours", "rate", "qty",
                 "unit_price", "markup", "miles", "amount", "show")
         vals = {k: form.getlist(k) for k in keys}
+        # Each row submits a hidden 0 and, only when checked, a checkbox 1.
+        # Walk the list row by row; a simple index into it misaligns as soon as
+        # any row is unchecked (as in "make this hidden line visible").
+        show_vals = list(vals["show"])
+        cursor = 0
         lines = []
         for i in range(len(vals["kind"])):
+            if cursor < len(show_vals) and show_vals[cursor] == "0":
+                cursor += 1
+                show = cursor < len(show_vals) and show_vals[cursor] == "1"
+                if show:
+                    cursor += 1
+            elif cursor < len(show_vals):
+                show = show_vals[cursor] == "1"
+                cursor += 1
+            else:
+                show = True
             def g(k, default=""):
                 arr = vals[k]
                 return arr[i] if i < len(arr) else default
             if not any(g(k) for k in ("description", "job", "hours", "amount")):
                 continue
-            show_vals = vals["show"]
-            if len(show_vals) >= len(vals["kind"]) * 2:   # hidden fallback + checkbox per row
-                show = show_vals[i * 2 + 1] == "1"
-            else:
-                show = show_vals[i] == "1" if i < len(show_vals) else True
             lines.append({"kind": g("kind") or "item", "description": g("description"),
                           "job": g("job"), "hours": g("hours") or 0, "rate": g("rate") or 0,
                           "qty": g("qty") or 1, "unit_price": g("unit_price") or 0,

@@ -45,6 +45,16 @@ def test_delete_draft_bill(app_with_client):
     assert not (app_with_client.timer.root / "bills" / f"{number}.md").exists()
 
 
+def test_show_checkbox_parsing_with_unchecked_rows():
+    form = Form({
+        "kind": ["hours", "hours", "item"],
+        "description": ["hidden", "welding", "materials"],
+        "show": ["0", "0", "1", "0", "1"],   # row 1 unchecked, rows 2-3 checked
+    })
+    lines = App._lines_from_form(form)
+    assert [bool(l["show"]) for l in lines] == [False, True, True]
+
+
 def test_fixed_bid_form_and_creation(app_with_client):
     app = app_with_client
     assert "New fixed bid" in app.dispatch("GET", "/bills/new-fixed", {}, Form({}), {})
