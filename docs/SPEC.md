@@ -74,7 +74,11 @@ A person is any `.md` file directly in the data root; its stem is their name.
 - `bill`, `eat` and `edit` require an explicit `<Person>.md:N` reference.
 - Rounding is configured, default exact; stored timestamps never change.
 - Job colors come from regex rules in `timr.yaml`, matched against the job code
-  only. They are display-only: the files and the index are untouched.
+  only. They are display-only: the files and the index are untouched. The
+  **Settings** page edits all of `timr.yaml` (including these rules) with a
+  round-trip YAML write, preserving comments and unknown keys.
+- The UI and invoice accent is dark walnut `#5b3a1e`; the Hughes logo keeps its
+  own colors.
 - Entries can be sorted by any column (server-side, bookmarkable) and filtered
   by text, job and status; bulk marking applies to explicitly checked rows.
 - Port 8716: 8713/8714/8715 already belong to slimpdm, grazr, and cuttr/mapt.

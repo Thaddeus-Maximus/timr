@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#2f6b3a">
+<meta name="theme-color" content="#5b3a1e">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>{% block title %}timr{% endblock %} · timr</title>
 <link rel="stylesheet" href="{{ static('app.css') }}">
@@ -21,6 +21,7 @@
   </nav>
   <nav class="right-links">
     <a href="/lint" data-match="/lint">Lint{% if warnings %} <span class="count">{{ warnings }}</span>{% endif %}</a>
+    <a href="/settings" data-match="/settings">Settings</a>
     <a class="who" href="/people" title="Switch person">{{ user or 'Choose person' }} ⇄</a>
   </nav>
 </header>

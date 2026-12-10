@@ -13,7 +13,7 @@ CONFIG_NAME = "timr.yaml"
 COLOR_NAMES = {
     "blue": "#1f64c8", "red": "#d32f2f", "green": "#2e9d47",
     "orange": "#d97706", "purple": "#7b4fb8", "yellow": "#9a7d00",
-    "gray": "#6b7280", "grey": "#6b7280",
+    "gray": "#6b7280", "grey": "#6b7280", "brown": "#5b3a1e",
 }
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 

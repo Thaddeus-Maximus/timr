@@ -17,8 +17,9 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from . import backup, billing, pdf as pdf_mod, writes_billing
+from . import backup, billing, config as config_mod, pdf as pdf_mod, writes_billing, writes_config
 from .api import Timer
+from .parse import parse_when
 from .paths import STATE_DIR
 from .writes import WriteError, add as write_add, edit as write_edit, mark as write_mark, \
     start as write_start, stop as write_stop
@@ -129,6 +130,8 @@ class App:
         ("POST", r"/bills/(?P<number>[^/]+)/payment", "bill_payment"),
         ("GET", r"/bills/(?P<number>[^/]+)/pdf", "bill_pdf"),
         ("GET", r"/bills/(?P<number>[^/]+)", "bill"),
+        ("GET", r"/settings", "settings"),
+        ("POST", r"/settings", "settings_save"),
         ("GET", r"/clients", "clients"),
         ("GET", r"/clients/new", "client_new"),
         ("POST", r"/clients/new", "client_new_save"),
@@ -169,6 +172,12 @@ class App:
     def _back(self, form) -> str:
         nxt = form.get("next", "/")
         return nxt if nxt.startswith("/") and not nxt.startswith("//") else "/"
+
+    @staticmethod
+    def _when(form, key: str):
+        """Desktop text field or mobile datetime-local, parsed flexibly."""
+        raw = form.get(key) or form.get(key + "_picker") or ""
+        return parse_when(raw) if raw else None
 
     @staticmethod
     def _check_own(user: str, ref: str) -> None:
@@ -238,7 +247,7 @@ class App:
         if self._scoped(user) is None:
             raise Redirect("/people")
         write_start(self.timer.root, user, form.get("job", ""), form.get("description", ""),
-                    at=datetime.fromisoformat(form["at"]) if form.get("at") else None)
+                    at=self._when(form, "at"))
         self.timer.refresh()
         raise Redirect(self._back(form))
 
@@ -247,7 +256,8 @@ class App:
         if self._scoped(user) is None:
             raise Redirect("/people")
         write_add(self.timer.root, user, form.get("job", ""), form.get("description", ""),
-                  form.get("at") or form.get("start", ""), form.get("end", ""),
+                  form.get("at") or form.get("at_picker") or form.get("start", ""),
+                  form.get("end") or form.get("end_picker", ""),
                   status=form.get("status", "pending"))
         self.timer.refresh()
         raise Redirect(self._back(form))
@@ -255,8 +265,8 @@ class App:
     def r_stop(self, form, user=None, **_):
         if self._scoped(user) is None:
             raise Redirect("/people")
-        write_stop(self.timer.root, user,
-                   at=datetime.fromisoformat(form["at"]) if form.get("at") else None)
+        write_stop(self.timer.root, user, at=self._when(form, "at"),
+                   description=form.get("description"))
         self.timer.refresh()
         raise Redirect(self._back(form))
 
@@ -398,6 +408,23 @@ class App:
         if b is None:
             raise NotFound()
         return "application/pdf", pdf_mod.render(b)
+
+    # --- settings -------------------------------------------------------------
+    def r_settings(self, **_):
+        cfg = self.timer.config
+        return self.page("settings.html", **self._bctx(
+            config=cfg, colors=cfg.colors, palette=sorted(config_mod.COLOR_NAMES)))
+
+    def r_settings_save(self, form, **_):
+        keys = ("timezone", "round", "user", "default_terms", "invoice_format",
+                "default_markup", "invoice_start")
+        fields = {k: form.get(k, "") for k in keys}
+        for k in config_mod.DEFAULTS["business"]:
+            fields["business_" + k] = form.get("business_" + k, "")
+        colors = list(zip(form.getlist("color_match"), form.getlist("color_value")))
+        writes_config.save(self.timer.root, fields, colors)
+        self.timer.refresh()
+        raise Redirect("/settings")
 
     # --- clients -------------------------------------------------------------
     @staticmethod
@@ -551,7 +578,7 @@ class App:
     def r_manifest(self, **_):
         return ("application/manifest+json", json.dumps({
             "name": "timr", "short_name": "timr", "start_url": "/",
-            "display": "standalone", "background_color": "#f7f7f4", "theme_color": "#2f6b3a",
+            "display": "standalone", "background_color": "#f7f7f4", "theme_color": "#5b3a1e",
             "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
         }))
 

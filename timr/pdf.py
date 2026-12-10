@@ -25,7 +25,7 @@ pdfmetrics.registerFontFamily("Lexend", normal="Lexend", bold="Lexend-SemiBold",
                               italic="Lexend", boldItalic="Lexend-SemiBold")
 
 # Palette from thadhughes.xyz
-GREEN = colors.HexColor("#447821")
+BROWN = colors.HexColor("#5b3a1e")
 ORANGE = colors.HexColor("#ff6600")
 YELLOW = colors.HexColor("#ffd632")
 INK = colors.HexColor("#1a1a1a")
@@ -39,11 +39,11 @@ RIGHT = ParagraphStyle("right", parent=BODY, alignment=TA_RIGHT)
 LABEL = ParagraphStyle("label", fontName="Lexend-SemiBold", fontSize=7.5, leading=10,
                        textColor=MUTED)
 TITLE = ParagraphStyle("title", fontName="Lexend-SemiBold", fontSize=27, leading=29,
-                       textColor=GREEN, alignment=TA_RIGHT)
+                       textColor=BROWN, alignment=TA_RIGHT)
 META = ParagraphStyle("meta", fontName="Lexend-SemiBold", fontSize=9, leading=12,
                       textColor=MUTED, alignment=TA_RIGHT)
 SECTION = ParagraphStyle("section", fontName="Lexend-SemiBold", fontSize=9, leading=12,
-                         textColor=GREEN, spaceBefore=2, spaceAfter=4)
+                         textColor=BROWN, spaceBefore=2, spaceAfter=4)
 TH = ParagraphStyle("th", fontName="Lexend-SemiBold", fontSize=8, leading=10,
                     textColor=colors.white)
 AMOUNT = ParagraphStyle("amount", fontName="Lexend-SemiBold", fontSize=9, leading=12,
@@ -93,7 +93,7 @@ def render(bill: dict) -> bytes:
                   rowHeights=[3])
     strip.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), ORANGE),
                                ("BACKGROUND", (1, 0), (1, 0), YELLOW),
-                               ("BACKGROUND", (2, 0), (2, 0), GREEN),
+                               ("BACKGROUND", (2, 0), (2, 0), BROWN),
                                ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     story += [strip, Spacer(1, 18)]
@@ -154,7 +154,7 @@ def render(bill: dict) -> bytes:
                      _p(billing.money(billing.line_amount(line)), RIGHT)])
     t = Table(data, colWidths=[doc.width - 3.6 * inch, 1.1 * inch, 0.8 * inch,
                                0.8 * inch, 0.9 * inch], repeatRows=1, hAlign="LEFT")
-    style = [("BACKGROUND", (0, 0), (-1, 0), GREEN),
+    style = [("BACKGROUND", (0, 0), (-1, 0), BROWN),
              ("VALIGN", (0, 0), (-1, -1), "TOP"),
              ("ALIGN", (1, 1), (1, -1), "LEFT"),
              ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
@@ -175,7 +175,7 @@ def render(bill: dict) -> bytes:
              _p(billing.money(totals["balance"]),
                 ParagraphStyle("balamt", parent=AMOUNT, textColor=colors.white))]]
     t = Table(rows, colWidths=[1.25 * inch, 1.15 * inch], hAlign="RIGHT")
-    t.setStyle(TableStyle([("BACKGROUND", (0, 2), (-1, 2), GREEN),
+    t.setStyle(TableStyle([("BACKGROUND", (0, 2), (-1, 2), BROWN),
                            ("LINEABOVE", (0, 0), (-1, 0), 0.5, LINE),
                            ("LEFTPADDING", (0, 0), (-1, -1), 8),
                            ("RIGHTPADDING", (0, 0), (-1, -1), 8),

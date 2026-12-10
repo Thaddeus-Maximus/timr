@@ -22,6 +22,11 @@ Leaving **Start at** blank and clicking **Start timer** runs an open timer.
 Enter a start time and a **Stop at** field appears with a **Record event**
 button, which records the time in one go (back-dated, pending).
 
+On desktop the time fields are plain text (prefilled with the current time for
+**Stop at**); you can type `2026-12-09 14:30`, `yesterday 9am` or `now`, or click
+**Now**. On small screens they become the native datetime picker. The stop form
+also lets you correct the work description before closing the timer.
+
 | Command | Does |
 |---|---|
 | `timr -u Thad start JOB [description...] [--at WHEN]` | start a timer |
@@ -215,8 +220,10 @@ colors:        # first matching regex colors the job chip; display only
     color: red
 ```
 
-Colors are `blue`, `red`, `green`, `orange`, `purple`, `yellow`, `gray`, or any
-`#rrggbb` value.
+Colors are `blue`, `red`, `green`, `orange`, `purple`, `yellow`, `gray`,
+`brown`, or any `#rrggbb` value. All of these settings — including the color
+rules and your business details — can be edited on the **Settings** page in the
+web UI.
 
 ## Develop
 

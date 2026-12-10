@@ -107,7 +107,7 @@ def start(root: Path, user: str, job: str, description: str = "",
 
 
 def stop(root: Path, user: str, at: datetime | None = None,
-         now: datetime | None = None) -> Entry:
+         now: datetime | None = None, description: str | None = None) -> Entry:
     """Close `user`'s running entry at `at` (default: now)."""
     now = now or datetime.now()
     path, lines, line, e = _open_line(root, user)
@@ -119,8 +119,9 @@ def stop(root: Path, user: str, at: datetime | None = None,
         raise WriteError("stop time is before the start time")
     if at.date() < e.day:
         raise WriteError("stop time is before the start time")
+    new_desc = e.description if description is None else description.strip()
     lines[line - 1] = format_line(e.day, e.start.time().replace(second=0, microsecond=0),
-                                  end, e.job, e.description, e.status, e.bill)
+                                  end, e.job, new_desc, e.status, e.bill)
     write_lines(path, lines)
     entries, _ = parse_text("\n".join(lines), path.name, user)
     return next(x for x in entries if x.line == line)

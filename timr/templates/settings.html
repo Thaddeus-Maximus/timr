@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block main %}
+<section class="card">
+  <h2>Settings</h2>
+  <p class="muted">These edit <span class="mono">timr.yaml</span> directly. Comments in the file are preserved.</p>
+  <form method="post" action="/settings" class="stack">
+    <div class="cols">
+      <div class="stack">
+        <label>Timezone <input name="timezone" value="{{ config.get('timezone', '') }}"></label>
+        <label>Rounding
+          <select name="round">
+            {% for r in ['none','6m','15m','30m'] %}
+            <option value="{{ r }}" {% if config.get('round','none') == r %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Default CLI person <input name="user" value="{{ config.get('user', '') }}"></label>
+        <label>Default payment terms <input name="default_terms" value="{{ config.get('default_terms', '') }}" placeholder="net30"></label>
+        <label>Default markup % <input name="default_markup" type="number" step="0.01" value="{{ config.get('default_markup', 0) }}"></label>
+      </div>
+      <div class="stack">
+        <label>Invoice number format <input name="invoice_format" value="{{ config.get('invoice_format', '') }}" placeholder="INV-{seq:04d}"></label>
+        <p class="muted">Use <span class="mono">{year}</span>, <span class="mono">{short_year}</span>, <span class="mono">{seq}</span>.</p>
+        <label>First invoice number <input name="invoice_start" type="number" value="{{ config.invoice_start() }}"></label>
+      </div>
+    </div>
+
+    <h2>Your business (appears on invoices)</h2>
+    <div class="cols">
+      <div class="stack">
+        <label>Name <input name="business_name" value="{{ config.business().name }}"></label>
+        <label>Address <textarea name="business_address" rows="3">{{ config.business().address }}</textarea></label>
+      </div>
+      <div class="stack">
+        <label>Email <input name="business_email" value="{{ config.business().email }}"></label>
+        <label>Phone <input name="business_phone" value="{{ config.business().phone }}"></label>
+        <label>Tax ID <input name="business_tax_id" value="{{ config.business().tax_id }}"></label>
+      </div>
+    </div>
+
+    <h2>Job code colors</h2>
+    <p class="muted">First matching regex wins. Colors are names (blue, red, green, orange, purple, yellow, gray, brown) or <span class="mono">#rrggbb</span>.</p>
+    <datalist id="palette">{% for c in palette %}<option value="{{ c }}">{% endfor %}</datalist>
+    <table id="color-rules">
+      <thead><tr><th>Regex match</th><th>Color</th><th></th></tr></thead>
+      <tbody>
+      {% for rule in colors %}
+        <tr class="color-row">
+          <td><input name="color_match" value="{{ rule.pattern.pattern }}" placeholder="^THF"></td>
+          <td><input name="color_value" list="palette" value="{{ rule.color }}"></td>
+          <td><button type="button" class="btn mini remove-color">×</button></td>
+        </tr>
+      {% endfor %}
+      <tr class="color-row">
+        <td><input name="color_match" placeholder="^THF"></td>
+        <td><input name="color_value" list="palette"></td>
+        <td><button type="button" class="btn mini remove-color">×</button></td>
+      </tr>
+      </tbody>
+    </table>
+    <button type="button" class="btn" id="add-color">+ Add color rule</button>
+
+    <div class="row"><button class="btn primary" type="submit">Save settings</button></div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.getElementById("add-color").addEventListener("click", function () {
+    var body = document.querySelector("#color-rules tbody");
+    var row = body.querySelector(".color-row").cloneNode(true);
+    row.querySelectorAll("input").forEach(function (el) { el.value = ""; });
+    body.appendChild(row);
+  });
+  document.querySelectorAll(".remove-color").forEach(function (b) {
+    b.addEventListener("click", function () { b.closest("tr").remove(); });
+  });
+  document.addEventListener("click", function (e) {
+    if (e.target.classList && e.target.classList.contains("remove-color")) e.target.closest("tr").remove();
+  });
+</script>
+{% endblock %}

@@ -1,4 +1,11 @@
 {% extends "base.html" %}
+{% macro dt(name, value='', native_value='') %}
+<div class="dtfield" data-dt="{{ name }}">
+  <input type="text" class="dt-text" name="{{ name }}" value="{{ value }}" placeholder="YYYY-MM-DD HH:MM or 'now'" autocomplete="off">
+  <input type="datetime-local" class="dt-native" name="{{ name }}_picker" step="60" value="{{ native_value }}">
+  <button type="button" class="btn mini dt-now">Now</button>
+</div>
+{% endmacro %}
 {% block title %}Timer · {{ user }}{% endblock %}
 {% block main %}
 <section class="card status" id="status" data-open="{{ open.line if open else '' }}" data-user="{{ user }}">
@@ -8,14 +15,16 @@
     <h1>{{ open.job }}</h1>
     <p class="desc">{{ open.description or 'No description' }}</p>
     <p class="elapsed" data-start="{{ open.start }}">since {{ open.start|replace('T', ' ') }}</p>
-    <form method="post" action="/stop" class="row">
+    <form method="post" action="/stop" class="stack">
       <input type="hidden" name="next" value="/">
+      <label>Description <input name="description" value="{{ open.description }}"></label>
       <button type="submit" class="btn primary wide">Stop timer</button>
     </form>
-    <form method="post" action="/stop" class="row subtle">
+    <form method="post" action="/stop" class="stack subtle">
       <input type="hidden" name="next" value="/">
-      <label>Stop at <input type="datetime-local" name="at" step="60"></label>
-      <button type="submit" class="btn">Stop at…</button>
+      <label>Description <input name="description" value="{{ open.description }}"></label>
+      <label>Stop at {{ dt('at', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
+      <button type="submit" class="btn wide">Stop at…</button>
     </form>
   {% else %}
     <p class="eyebrow">No timer running</p>
@@ -25,9 +34,9 @@
       <label>Job <input name="job" list="jobs" required autofocus></label>
       <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
       <label>Description <input name="description" placeholder="what you worked on"></label>
-      <label>Start at <input type="datetime-local" name="at" step="60" title="blank = now"></label>
+      <label>Start at (blank = now) {{ dt('at') }}</label>
       <div class="stop-fields" id="stop-fields" hidden>
-        <label>Stop at <input type="datetime-local" name="end" step="60"></label>
+        <label>Stop at {{ dt('end', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
         <p class="form-error" id="form-error" hidden></p>
         <button type="submit" class="btn wide" formaction="/add">Record event</button>
       </div>

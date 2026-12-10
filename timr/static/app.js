@@ -70,35 +70,77 @@
     });
   });
 
+  // Desktop uses a flexible text field; mobile keeps the native picker.
+  // Only the visible input is enabled so the server gets one clean value.
+  function dtField(name) { return document.querySelector('.dtfield[data-dt="' + name + '"]'); }
+  function dtValue(name) {
+    var f = dtField(name);
+    if (!f) return "";
+    var mobile = matchMedia("(max-width: 700px)").matches;
+    var el = mobile ? f.querySelector(".dt-native") : f.querySelector(".dt-text");
+    return el ? String(el.value || "").trim() : "";
+  }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  var syncStop = null;
+  function nowText() {
+    var d = new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " +
+           pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function syncDt() {
+    document.querySelectorAll(".dtfield").forEach(function (f) {
+      var mobile = matchMedia("(max-width: 700px)").matches;
+      f.querySelector(".dt-text").disabled = mobile;
+      f.querySelector(".dt-native").disabled = !mobile;
+    });
+  }
+  window.addEventListener("resize", syncDt);
+  syncDt();
+  document.querySelectorAll(".dt-now").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var f = b.closest(".dtfield");
+      var v = nowText();
+      f.querySelector(".dt-text").value = v;
+      f.querySelector(".dt-native").value = v.replace(" ", "T");
+      syncDt();
+      if (typeof syncStop === "function") syncStop();
+    });
+  });
+
   // A back-dated start reveals a stop time and a one-go "Record event" button.
-  var atInput = document.querySelector('input[name="at"]');
+  var atField = dtField("at");
   var stopFields = document.getElementById("stop-fields");
-  if (atInput && stopFields) {
-    var endInput = stopFields.querySelector('input[name="end"]');
+  if (atField && stopFields) {
+    var endField = dtField("end");
     var formError = document.getElementById("form-error");
     var showError = function (message) {
       if (!formError) return;
       formError.textContent = message;
       formError.hidden = !message;
     };
-    var syncStop = function () {
-      var on = !!atInput.value;
+    syncStop = function () {
+      var on = !!dtValue("at");
       stopFields.hidden = !on;
-      endInput.required = false;   // don't block "Start timer" when a start time is set
       if (!on) showError("");
     };
-    atInput.addEventListener("input", syncStop);
-    atInput.addEventListener("change", syncStop);
-    endInput.addEventListener("input", function () { showError(""); });
+    atField.querySelectorAll("input").forEach(function (el) {
+      el.addEventListener("input", syncStop);
+      el.addEventListener("change", syncStop);
+    });
+    endField.querySelectorAll("input").forEach(function (el) {
+      el.addEventListener("input", function () { showError(""); });
+    });
     syncStop();
 
     var record = stopFields.querySelector('[formaction="/add"]');
     if (record) record.addEventListener("click", function (e) {
-      var message = "";
-      if (!atInput.value) message = "Enter a start time.";
-      else if (!endInput.value) message = "Enter a stop time.";
-      else if (new Date(endInput.value) <= new Date(atInput.value))
-        message = "Stop time must be after start time.";
+      var a = dtValue("at"), b = dtValue("end"), message = "";
+      if (!a) message = "Enter a start time.";
+      else if (!b) message = "Enter a stop time.";
+      else {
+        var av = new Date(a.replace(" ", "T")), bv = new Date(b.replace(" ", "T"));
+        if (!isNaN(av) && !isNaN(bv) && bv <= av) message = "Stop time must be after start time.";
+      }
       if (message) {
         e.preventDefault();
         showError(message);
@@ -140,8 +182,6 @@
       });
     });
   });
-
-  function pad(n) { return String(n).padStart(2, "0"); }
 
   function tick() {
     document.querySelectorAll("[data-start]").forEach(function (el) {

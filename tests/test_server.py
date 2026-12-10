@@ -1,7 +1,9 @@
 import json
+from datetime import datetime
 
 import pytest
 
+from timr import config
 from timr.api import Timer
 from timr.server import App, Form, Redirect
 
@@ -105,6 +107,51 @@ def test_record_event_route(root):
             "job": ["SC"], "start": ["2020-01-02 09:00"], "end": ["2020-01-02 10:00"]}),
             {}, user="Thad")
     assert Timer(root, "Thad").entry("Thad.md:2")["job"] == "SC"
+
+
+def test_stop_at_text_and_description(root):
+    from timr.writes import start
+    app = _app(root)
+    start(root, "Thad", "THF", "original",
+          at=datetime(2026, 12, 1, 9, 0), now=datetime(2026, 12, 1, 9, 0))
+    with pytest.raises(Redirect):
+        app.dispatch("POST", "/stop", {}, Form({
+            "at": ["2026-12-01 10:30"], "description": ["rewritten"], "next": ["/"]}), {},
+            user="Thad")
+    e = Timer(root, "Thad").entry("Thad.md:1")
+    assert e["end"] == "2026-12-01T10:30"
+    assert e["description"] == "rewritten"
+
+
+def test_stop_at_mobile_picker(root):
+    from timr.writes import start
+    app = _app(root)
+    start(root, "Thad", "THF", "work",
+          at=datetime(2026, 12, 1, 9, 0), now=datetime(2026, 12, 1, 9, 0))
+    with pytest.raises(Redirect):
+        app.dispatch("POST", "/stop", {}, Form({
+            "at_picker": ["2026-12-01T11:15"], "next": ["/"]}), {}, user="Thad")
+    assert Timer(root, "Thad").entry("Thad.md:1")["end"] == "2026-12-01T11:15"
+
+
+def test_settings_page_and_save(root):
+    app = _app(root)
+    html = app.dispatch("GET", "/settings", {}, Form({}), {})
+    assert "Job code colors" in html and "Invoice number format" in html
+    with pytest.raises(Redirect):
+        app.dispatch("POST", "/settings", {}, Form({
+            "timezone": ["UTC"], "round": ["15m"], "user": ["Thad"],
+            "default_terms": ["net45"], "invoice_format": ["HE-{seq:04d}"],
+            "invoice_start": ["7"], "default_markup": ["5"],
+            "business_name": ["Me"], "business_address": ["1 Main St"],
+            "color_match": ["^THF", "^SC$"],
+            "color_value": ["brown", "#123456"]}), {})
+    cfg = config.load(root)
+    assert cfg.get("timezone") == "UTC" and cfg.rounding == 15
+    assert cfg.invoice_format == "HE-{seq:04d}" and cfg.invoice_start() == 7
+    assert cfg.job_color("THF/SSACT") == "#5b3a1e"
+    assert cfg.job_color("SC") == "#123456"
+    assert cfg.business()["name"] == "Me"
 
 
 def test_api_status(root):
