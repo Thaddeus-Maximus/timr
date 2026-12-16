@@ -111,6 +111,24 @@ def test_settings_page_and_save(root):
     assert cfg.business()["name"] == "Me"
 
 
+def test_backup_import_reopens_live_database(seeded, tmp_path):
+    from timr import backup
+    archive = tmp_path / "backup.zip"
+    backup.export_zip(seeded, archive)
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    (fresh / "timr.yaml").write_text("user: Thad\n", encoding="utf-8")
+    app = _app(fresh)
+    assert app.timer.summary()["entries"] == 0
+    with pytest.raises(Redirect):
+        app.dispatch("POST", "/backup/import", {},
+                     Form({"mode": ["overwrite"], "next": ["/"]}),
+                     {"zip": ("backup.zip", archive.read_bytes())})
+    assert app.timer.summary()["entries"] == 4
+    assert app.timer.for_user("Thad").summary()["entries"] == 3
+    assert len(app.timer.bills("all")) == 0
+
+
 def test_api_status(root):
     app = _app(root)
     start(root, "Thad", "THF", "running", at=datetime(2026, 12, 1, 9, 0))

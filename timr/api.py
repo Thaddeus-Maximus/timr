@@ -45,6 +45,15 @@ class Timer:
         self.config = config_mod.load(self.root)
         return False
 
+    def close_db(self) -> None:
+        """Release the SQLite file so a restore can replace it."""
+        self.db.db.close()
+
+    def reopen(self) -> None:
+        """Reopen after a restore replaced timr.yaml / timr.sqlite on disk."""
+        self.db = Database(self.root)
+        self.refresh()
+
     @property
     def rounding(self) -> int:
         return self.config.rounding

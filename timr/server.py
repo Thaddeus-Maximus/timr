@@ -663,8 +663,13 @@ class App:
         name, data = up
         if Path(name).suffix.lower() != ".zip":
             raise WriteError("the backup must be a .zip file")
-        stats = backup.import_zip(self.timer.root, data, overwrite=form.get("mode") != "skip")
-        self.timer.index.refresh(force=True)
+        # Release the open SQLite file, replace it, then reopen so the running
+        # service immediately sees the restored data (no restart required).
+        self.timer.close_db()
+        try:
+            stats = backup.import_zip(self.timer.root, data, overwrite=form.get("mode") != "skip")
+        finally:
+            self.timer.reopen()
         params = {"imported": "1", "added": stats["added"], "updated": stats["updated"],
                   "skipped": stats["skipped"], "rejected": len(stats["rejected"])}
         raise Redirect("/backup?" + urlencode(params))

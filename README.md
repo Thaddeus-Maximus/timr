@@ -78,8 +78,10 @@ longer read or written by the app.
 
 `timr export` writes a zip with `timr.sqlite`, `timr.yaml` and receipts. `timr
 import` restores it. Hidden files, the old `.timr/` index and the archive
-itself are excluded. On the deployed server, stop timr before importing a
-database over a live one.
+itself are excluded. The web UI's **Settings → Backup → Import** closes and
+reopens the database around the restore, so the running service sees the new
+data immediately. If you use CLI `timr import` against a live data root, stop
+the service first.
 
 ## Develop
 
