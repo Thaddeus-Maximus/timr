@@ -280,7 +280,7 @@ def main(argv=None):
     p.add_argument("--host", default="127.0.0.1")
     p.set_defaults(fn=cmd_server)
 
-    p = sub.add_parser("export", help="zip up all source files (never the index)")
+    p = sub.add_parser("export", help="zip up the database, config and receipts")
     p.add_argument("file", nargs="?", help="archive to write (default: timr-backup-<timestamp>.zip)")
     p.set_defaults(fn=cmd_export)
 

@@ -34,7 +34,7 @@ timer then; the Stop card takes the stop time.
 | `timr -u Thad add JOB "desc" --start WHEN --end WHEN` | add a completed hour |
 | `timr people` | list people |
 | `timr index` | summarize |
-| `timr export [file.zip]` / `timr import file.zip` | backup / restore |
+| `timr export [file.zip]` / `timr import file.zip [--skip-existing]` | backup / restore |
 | `timr server [--port 8716]` | run the web UI |
 
 References are `e12` (hour), `i4` (item), `m5` (mileage trip). Times accept
