@@ -46,6 +46,17 @@
   boxes.forEach(function (b) { b.addEventListener("change", selectionChanged); });
   selectionChanged();
 
+  document.querySelectorAll("#record-tabs .tab").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("#record-tabs .tab").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      document.querySelectorAll("[data-panel]").forEach(function (panel) {
+        panel.hidden = panel.dataset.panel !== btn.dataset.tab;
+      });
+    });
+  });
+
   // Show the most recent weeks first in the 52-week activity chart.
   document.querySelectorAll(".heatmap").forEach(function (el) {
     el.scrollLeft = el.scrollWidth;
@@ -83,15 +94,13 @@
     });
   });
 
-  // Desktop uses a flexible text field; mobile keeps the native picker.
-  // Only the visible input is enabled so the server gets one clean value.
+  // Desktop uses native date + time pickers; mobile keeps one datetime picker.
   function dtField(name) { return document.querySelector('.dtfield[data-dt="' + name + '"]'); }
   function dtValue(name) {
     var f = dtField(name);
     if (!f) return "";
-    var mobile = matchMedia("(max-width: 700px)").matches;
-    var el = mobile ? f.querySelector(".dt-native") : f.querySelector(".dt-text");
-    return el ? String(el.value || "").trim() : "";
+    if (matchMedia("(max-width: 700px)").matches) return f.querySelector(".dt-native").value.trim();
+    return (f.querySelector(".dt-date").value + " " + f.querySelector(".dt-time").value).trim();
   }
   function pad(n) { return String(n).padStart(2, "0"); }
   var syncStop = null;
@@ -103,7 +112,8 @@
   function syncDt() {
     document.querySelectorAll(".dtfield").forEach(function (f) {
       var mobile = matchMedia("(max-width: 700px)").matches;
-      f.querySelector(".dt-text").disabled = mobile;
+      f.querySelector(".dt-date").disabled = mobile;
+      f.querySelector(".dt-time").disabled = mobile;
       f.querySelector(".dt-native").disabled = !mobile;
     });
   }
@@ -113,7 +123,8 @@
     b.addEventListener("click", function () {
       var f = b.closest(".dtfield");
       var v = nowText();
-      f.querySelector(".dt-text").value = v;
+      f.querySelector(".dt-date").value = v.slice(0, 10);
+      f.querySelector(".dt-time").value = v.slice(11);
       f.querySelector(".dt-native").value = v.replace(" ", "T");
       syncDt();
       if (typeof syncStop === "function") syncStop();

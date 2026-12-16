@@ -17,7 +17,8 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from . import backup, billing, config as config_mod, pdf as pdf_mod, writes_billing, writes_config
+from . import backup, billing, config as config_mod, pdf as pdf_mod, writes_billing, \
+    writes_config, writes_mileage
 from .api import Timer
 from .model import format_day
 from .parse import parse_when
@@ -143,6 +144,10 @@ class App:
         ("POST", r"/clients/new", "client_new_save"),
         ("GET", r"/clients/(?P<cid>[^/]+)/edit", "client_edit"),
         ("POST", r"/clients/(?P<cid>[^/]+)/edit", "client_edit_save"),
+        ("POST", r"/mileage/new", "mileage_new"),
+        ("POST", r"/mileage/mark", "mileage_mark"),
+        ("GET", r"/mileage/(?P<mid>[^/]+)/edit", "mileage_edit"),
+        ("POST", r"/mileage/(?P<mid>[^/]+)/edit", "mileage_edit_save"),
         ("GET", r"/items", "items"),
         ("GET", r"/items/new", "item_new"),
         ("POST", r"/items/new", "item_new_save"),
@@ -181,8 +186,11 @@ class App:
 
     @staticmethod
     def _when(form, key: str):
-        """Desktop text field or mobile datetime-local, parsed flexibly."""
-        raw = form.get(key) or form.get(key + "_picker") or ""
+        """Desktop date+time pair, mobile datetime-local, or flexible text."""
+        if form.get(key + "_date"):
+            raw = f"{form.get(key + '_date')} {form.get(key + '_time', '')}".strip()
+        else:
+            raw = form.get(key) or form.get(key + "_picker") or ""
         return parse_when(raw) if raw else None
 
     @staticmethod
@@ -206,9 +214,19 @@ class App:
             needle = q.strip().lower()
             items = [i for i in items if needle in
                      f"{i['description']} {i['vendor']} {i['client']} {i['job']}".lower()]
+        all_trips = self.timer.mileage()
+        vehicles = sorted({x["vehicle"] for x in all_trips if x.get("vehicle")})
+        trips = self.timer.mileage(status if status != "all" else None)
+        if job:
+            trips = [x for x in trips if x["client"] == job or x["vehicle"] == job]
+        if q:
+            needle = q.strip().lower()
+            trips = [x for x in trips if needle in
+                     f"{x['description']} {x['vehicle']} {x['client']}".lower()]
         activity = t.activity()
         activity_hours = round(sum(c["hours"] for week in activity for c in week), 1)
         return self.page("home.html", user=user, open=t.open_entry(), entries=rows, items=items,
+                         trips=trips, vehicles=vehicles,
                          activity=activity, activity_hours=activity_hours,
                          job=job, status=status, q=q, jobs=t.jobs(), clients=self.timer.clients(),
                          back="/?" + urlencode({k: v for k, v in query.items() if v}),
@@ -281,8 +299,8 @@ class App:
     def r_stop(self, form, user=None, **_):
         if self._scoped(user) is None:
             raise Redirect("/people")
-        write_stop(self.timer.root, user, at=self._when(form, "at"),
-                   description=form.get("description"))
+        at = None if form.get("mode") == "now" else self._when(form, "at")
+        write_stop(self.timer.root, user, at=at, description=form.get("description"))
         self.timer.refresh()
         raise Redirect(self._back(form))
 
@@ -493,6 +511,45 @@ class App:
         return {k: form.get(k, "") for k in
                 ("date", "description", "vendor", "client", "job", "amount", "status")} | {
             "markup": form.get("markup", "")}
+
+    # --- mileage --------------------------------------------------------------
+    @staticmethod
+    def _trip_form(form) -> dict:
+        return {k: form.get(k, "") for k in
+                ("date", "vehicle", "start_miles", "end_miles", "start_time",
+                 "end_time", "client", "description", "rate", "status")}
+
+    def r_mileage_new(self, form, **_):
+        writes_mileage.create_trip(self.timer.root, self._trip_form(form),
+                                    form.get("notes", ""))
+        self.timer.refresh()
+        raise Redirect(self._back(form))
+
+    def r_mileage_mark(self, form, **_):
+        status = form.get("status", "pending")
+        for ref in form.getlist("refs"):
+            if str(ref).startswith("mileage/") and str(ref).endswith(".md"):
+                writes_mileage.set_status(self.timer.root, Path(ref).stem, status)
+        self.timer.refresh()
+        raise Redirect(self._back(form))
+
+    def r_mileage_edit(self, mid, **_):
+        trip = billing.load_mileage(self.timer.root, mid)
+        if trip is None:
+            raise NotFound()
+        return self.page("mileage_edit.html", **self._bctx(trip=trip,
+                                                            clients=self.timer.clients()))
+
+    def r_mileage_edit_save(self, mid, form, **_):
+        trip = billing.load_mileage(self.timer.root, mid)
+        if trip is None:
+            raise NotFound()
+        fields = {**{k: v for k, v in trip.items()
+                     if k not in ("id", "body", "ref", "miles", "amount")},
+                  **self._trip_form(form)}
+        billing.save_mileage(self.timer.root, mid, fields, form.get("notes", ""))
+        self.timer.refresh()
+        raise Redirect("/")
 
     def r_items(self, query, **_):
         return self.page("items.html", **self._bctx(

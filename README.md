@@ -161,6 +161,12 @@ data/
   payment terms, default hourly rate, default markup and job-code prefixes
   (e.g. `THF` matches `THF/SSACT`). Longest prefix wins when more than one client
   matches. Edit them under **Clients** in the web UI.
+- **Mileage** trips live in `mileage/<date>-<name>.md` with vehicle, start/end
+  odometer readings, start/end times, client and description. Record them from
+  the **Mileage** tab on the main page. Rates come from the client's
+  `mileage_rate` with optional `mileage_rates: {2026: 0.72}` year overrides; a
+  trip can set its own `rate`. Trips are selectable for bills and render as
+  mileage lines.
 - **Billable items** live in `items/<date>-<name>.md`: date, description, vendor,
   client, job, amount, status and an optional receipt file stored next to the
   item. Add them under **Items**; receipts upload with the item form.

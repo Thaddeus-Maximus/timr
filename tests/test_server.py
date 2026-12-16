@@ -18,7 +18,8 @@ def test_picker_and_pages(seeded):
     assert "Who's working?" in picker and "Thad" in picker and "Noah" in picker
 
     home = app.dispatch("GET", "/", {}, Form({}), {}, user="Thad")
-    assert "Start tracking" in home and "Thad" in home
+    assert "Record something" in home and "Thad" in home
+    assert 'data-tab="mileage"' in home and 'data-tab="items"' in home
     assert "Hours &amp; items" in home and 'name="refs" value="Thad.md:1"' in home
     assert 'id="stop-fields"' in home and 'formaction="/add"' in home
     assert 'class="legend"' not in home and "THF" in home

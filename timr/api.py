@@ -299,6 +299,29 @@ class Timer:
         rows = self.q("SELECT * FROM items WHERE id=?", name)
         return dict(rows[0]) if rows else None
 
+    def mileage(self, status: str | None = None, client: str | None = None) -> list[dict]:
+        sql = "SELECT * FROM mileage WHERE 1=1"
+        args: list = []
+        if status and status != "all":
+            sql += " AND status = ?"
+            args.append(status)
+        if client:
+            sql += " AND client = ?"
+            args.append(client)
+        sql += " ORDER BY date DESC, id DESC"
+        out = []
+        for r in self.q(sql, *args):
+            d = dict(r)
+            d["label"] = day_label(d.get("date") or "")
+            d["span"] = (f"{d['start_time'][:5]}-{d['end_time'][:5]}"
+                         if d.get("start_time") and d.get("end_time") else "")
+            out.append(d)
+        return out
+
+    def trip(self, name: str) -> dict | None:
+        rows = self.q("SELECT * FROM mileage WHERE id=?", name)
+        return dict(rows[0]) if rows else None
+
     def bills(self, status: str | None = "active", client: str | None = None) -> list[dict]:
         sql = "SELECT * FROM bills WHERE 1=1"
         args: list = []
@@ -329,6 +352,8 @@ class Timer:
             "SELECT ref FROM bill_entries WHERE number=? ORDER BY ref", number)]
         b["items"] = [r[0] for r in self.q(
             "SELECT ref FROM bill_items WHERE number=? ORDER BY ref", number)]
+        b["mileage"] = [r[0] for r in self.q(
+            "SELECT ref FROM bill_mileage WHERE number=? ORDER BY ref", number)]
         return b
 
     def aging(self) -> list[dict]:

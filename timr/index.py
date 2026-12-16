@@ -11,7 +11,7 @@ from .model import Warning
 from .parse import parse_text
 from .paths import rel, state_dir, users
 
-SCHEMA = 5
+SCHEMA = 6
 TS = "%Y-%m-%dT%H:%M"
 
 DDL = """
@@ -35,6 +35,10 @@ CREATE TABLE bills (number TEXT PRIMARY KEY, client TEXT, project TEXT, status T
   client_snapshot TEXT, sender_snapshot TEXT);
 CREATE TABLE bill_entries (number TEXT, ref TEXT);
 CREATE TABLE bill_items (number TEXT, ref TEXT);
+CREATE TABLE bill_mileage (number TEXT, ref TEXT);
+CREATE TABLE mileage (id TEXT PRIMARY KEY, date TEXT, vehicle TEXT, start_miles REAL,
+  end_miles REAL, miles REAL, start_time TEXT, end_time TEXT, client TEXT, description TEXT,
+  rate REAL, amount REAL, status TEXT, bill TEXT, path TEXT);
 CREATE TABLE bill_lines (number TEXT, ord INTEGER, kind TEXT, job TEXT, description TEXT,
   hours REAL, rate REAL, qty REAL, unit_price REAL, markup REAL, miles REAL, amount REAL,
   show INTEGER);
@@ -56,6 +60,7 @@ class Index:
         self.cache: dict[str, tuple] = {}
         self.clients_cache: dict[str, tuple] = {}
         self.items_cache: dict[str, tuple] = {}
+        self.mileage_cache: dict[str, tuple] = {}
         self.bills_cache: dict[str, tuple] = {}
         self.generation = 0
         self.db = self._open()
@@ -126,7 +131,9 @@ class Index:
                 del self.cache[gone]
                 changed = True
             for folder, cache in (("clients", self.clients_cache),
-                                  ("items", self.items_cache), ("bills", self.bills_cache)):
+                                  ("items", self.items_cache),
+                                  ("mileage", self.mileage_cache),
+                                  ("bills", self.bills_cache)):
                 if self._scan_dir(folder, cache):
                     changed = True
             if changed:
@@ -174,7 +181,8 @@ class Index:
             for path, (_, bill) in sorted(self.bills_cache.items()):
                 number = bill.get("number") or Path(path).stem
                 if bill.get("status") in ("sent", "paid"):
-                    for ref in (bill.get("entries") or []) + (bill.get("items") or []):
+                    for ref in ((bill.get("entries") or []) + (bill.get("items") or []) +
+                                (bill.get("mileage") or [])):
                         billed_by[str(ref)] = number
             for path, (key, entries, warnings) in sorted(self.cache.items()):
                 for e in entries:
@@ -203,7 +211,21 @@ class Index:
                               "billed" if bill else i.get("status", "pending"),
                               i.get("receipt", ""), bill, path))
 
-            bills, bill_entries, bill_items, lines, payments = [], [], [], [], []
+            mileage = []
+            for path, (_, trip) in sorted(self.mileage_cache.items()):
+                ident = trip.get("id", "")
+                miles, amount = billing.mileage_numbers(trip)
+                bill = trip.get("bill") or billed_by.get(f"mileage/{ident}.md", "")
+                mileage.append((ident, str(trip.get("date") or ""), trip.get("vehicle", ""),
+                                num(trip.get("start_miles")), num(trip.get("end_miles")),
+                                miles, str(trip.get("start_time") or ""),
+                                str(trip.get("end_time") or ""), trip.get("client", ""),
+                                trip.get("description", ""),
+                                num(trip.get("rate")) if trip.get("rate") not in (None, "") else 0.0,
+                                amount, "billed" if bill else trip.get("status", "pending"),
+                                bill, path))
+
+            bills, bill_entries, bill_items, bill_mileage, lines, payments = [], [], [], [], [], []
             for path, (_, b) in sorted(self.bills_cache.items()):
                 number = b.get("number") or Path(path).stem
                 totals = billing.bill_totals(b)
@@ -216,6 +238,7 @@ class Index:
                               json.dumps(b.get("sender_snapshot") or {})))
                 bill_entries.extend((number, str(r)) for r in (b.get("entries") or []))
                 bill_items.extend((number, str(r)) for r in (b.get("items") or []))
+                bill_mileage.extend((number, str(r)) for r in (b.get("mileage") or []))
                 for n, line in enumerate(b.get("lines") or [], 1):
                     lines.append((number, n, line.get("kind", "item"), line.get("job", ""),
                                   line.get("description", ""), num(line.get("hours")),
@@ -232,8 +255,9 @@ class Index:
             # INSERT OR REPLACE keeps a stale cache row from crashing a refresh.
             self.db.execute("BEGIN IMMEDIATE")
             try:
-                for table in ("entries", "warnings", "files", "clients", "items", "bills",
-                              "bill_entries", "bill_items", "bill_lines", "payments"):
+                for table in ("entries", "warnings", "files", "clients", "items", "mileage",
+                              "bills", "bill_entries", "bill_items", "bill_mileage",
+                              "bill_lines", "payments"):
                     self.db.execute(f"DELETE FROM {table}")
                 self.db.executemany(
                     "INSERT OR REPLACE INTO entries (user, path, line, day, start, end, job, "
@@ -245,9 +269,11 @@ class Index:
                 self.db.executemany("INSERT OR REPLACE INTO files VALUES (?,?,?,?)", files)
                 self.db.executemany("INSERT OR REPLACE INTO clients VALUES (?,?,?,?,?,?,?,?,?,?,?)", clients)
                 self.db.executemany("INSERT OR REPLACE INTO items VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", items)
+                self.db.executemany("INSERT OR REPLACE INTO mileage VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", mileage)
                 self.db.executemany("INSERT OR REPLACE INTO bills VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", bills)
                 self.db.executemany("INSERT OR REPLACE INTO bill_entries VALUES (?,?)", bill_entries)
                 self.db.executemany("INSERT OR REPLACE INTO bill_items VALUES (?,?)", bill_items)
+                self.db.executemany("INSERT OR REPLACE INTO bill_mileage VALUES (?,?)", bill_mileage)
                 self.db.executemany("INSERT OR REPLACE INTO bill_lines VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", lines)
                 self.db.executemany("INSERT OR REPLACE INTO payments VALUES (?,?,?,?,?,?)", payments)
                 self.db.commit()

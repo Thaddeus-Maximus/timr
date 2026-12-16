@@ -62,8 +62,8 @@ def set_item_status(root: Path, name: str, status: str) -> None:
                       item.get("body", ""))
 
 
-def _entries_from_refs(root: Path, refs: list[str]) -> tuple[list[dict], list[dict]]:
-    hours, items = [], []
+def _entries_from_refs(root: Path, refs: list[str]) -> tuple[list[dict], list[dict], list[dict]]:
+    hours, items, trips = [], [], []
     for ref in refs:
         ref = str(ref).strip()
         if not ref:
@@ -73,6 +73,11 @@ def _entries_from_refs(root: Path, refs: list[str]) -> tuple[list[dict], list[di
             item = billing.load_item(root, name)
             if item:
                 items.append(item)
+            continue
+        if ref.startswith("mileage/"):
+            trip = billing.load_mileage(root, Path(ref).stem)
+            if trip:
+                trips.append(trip)
             continue
         name, _, line_no = ref.rpartition(":")
         if not name.lower().endswith(".md"):
@@ -91,7 +96,7 @@ def _entries_from_refs(root: Path, refs: list[str]) -> tuple[list[dict], list[di
         if e:
             hours.append({"user": person, "job": e.job, "hours": (e.minutes() or 0) / 60,
                           "description": e.description, "ref": e.ref})
-    return hours, items
+    return hours, items, trips
 
 
 def create_bill(root: Path, refs: list[str], client_id: str | None = None,
@@ -106,14 +111,14 @@ def create_bill(root: Path, refs: list[str], client_id: str | None = None,
             c = billing.load_client(root, f.stem)
             if c:
                 clients.append(c)
-    hours, items = _entries_from_refs(root, refs)
+    hours, items, trips = _entries_from_refs(root, refs)
     mapped_hours = [(billing.client_for_job(h["job"], clients), h) for h in hours]
-    mapped_items = []
-    for i in items:
+    mapped_items, mapped_trips = [], []
+    for i in items + trips:
         c = next((c for c in clients if c["id"] == i.get("client")), None) or \
             billing.client_for_job(i.get("job", ""), clients)
-        mapped_items.append((c, i))
-    mapped = mapped_hours + mapped_items
+        (mapped_items if "vendor" in i else mapped_trips).append((c, i))
+    mapped = mapped_hours + mapped_items + mapped_trips
     client_ids = {c["id"] for c, _ in mapped if c}
     if not client_ids:
         raise WriteError("no client matches the selected entries; define a client with job prefixes")
@@ -143,6 +148,9 @@ def create_bill(root: Path, refs: list[str], client_id: str | None = None,
     for c, i in mapped_items:
         if c and c["id"] == client_id:
             lines.append(billing.item_line(i, client, cfg.get("default_markup", 0)))
+    for c, t in mapped_trips:
+        if c and c["id"] == client_id:
+            lines.append(billing.mileage_line(t, client, issued.year))
     bill = {
         "number": number, "client": client_id, "status": "draft",
         "issued": str(issued), "due": str(billing.due_date(issued, terms)), "terms": terms,
@@ -150,6 +158,7 @@ def create_bill(root: Path, refs: list[str], client_id: str | None = None,
         "sender_snapshot": cfg.business(),
         "entries": [h["ref"] for c, h in mapped_hours if c and c["id"] == client_id],
         "items": [i["ref"] for c, i in mapped_items if c and c["id"] == client_id],
+        "mileage": [t["ref"] for c, t in mapped_trips if c and c["id"] == client_id],
         "lines": lines, "payments": [], "notes": notes or "",
     }
     billing.save_bill(root, number, bill, notes)
@@ -244,6 +253,18 @@ def _set_item_bill(root: Path, ref: str, number: str = "") -> None:
     billing.save_item(root, stem, fields, item.get("body", ""))
 
 
+def _set_trip_bill(root: Path, ref: str, number: str = "") -> None:
+    name = Path(str(ref)).stem
+    trip = billing.load_mileage(root, name)
+    if trip is None:
+        return
+    fields = {k: v for k, v in trip.items()
+              if k not in ("id", "body", "ref", "miles", "amount")}
+    fields["status"] = "billed" if number else "pending"
+    fields["bill"] = number
+    billing.save_mileage(root, name, fields, trip.get("body", ""))
+
+
 def save_bill(root: Path, number: str, fields: dict, body: str = "") -> None:
     bill = billing.load_bill(root, number)
     if bill is None:
@@ -271,6 +292,8 @@ def send_bill(root: Path, number: str) -> None:
         _set_hour_bill(root, ref, number)
     for ref in bill.get("items") or []:
         _set_item_bill(root, ref, number)
+    for ref in bill.get("mileage") or []:
+        _set_trip_bill(root, ref, number)
 
 
 def delete_bill(root: Path, number: str) -> None:
@@ -293,6 +316,8 @@ def void_bill(root: Path, number: str) -> None:
         _set_hour_bill(root, ref)
     for ref in bill.get("items") or []:
         _set_item_bill(root, ref)
+    for ref in bill.get("mileage") or []:
+        _set_trip_bill(root, ref)
 
 
 def add_payment(root: Path, number: str, paid_on: str, amount: float,

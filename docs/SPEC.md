@@ -93,6 +93,10 @@ A person is any `.md` file directly in the data root; its stem is their name.
   Markdown files with YAML frontmatter; SQLite tables are derived from them.
 - A client's `prefixes` map job codes to clients (longest match wins);
   `rate`/`rates` set hourly rates, `markup` the default expense markup.
+- Mileage trips are files in `mileage/` (vehicle, start/end miles and times,
+  client, description, rate override). Their rate comes from the client's
+  `mileage_rate` or its year-keyed `mileage_rates`, falling back to the trip's
+  own rate. Trips behave like items for status and billing.
 - Items have date, description, vendor, client, job, amount, optional markup,
   status (pending/billed/ate) and an optional receipt file next to the item.
 - Bills are one client each but may mix people. Selecting hours/items creates

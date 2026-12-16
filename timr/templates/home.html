@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% macro dt(name, value='', native_value='') %}
 <div class="dtfield" data-dt="{{ name }}">
-  <input type="text" class="dt-text" name="{{ name }}" value="{{ value }}" placeholder="YYYYMONDD HH:MM or 'now'" autocomplete="off">
+  <input type="date" class="dt-date" name="{{ name }}_date" value="{{ value[:10] }}">
+  <input type="time" class="dt-time" name="{{ name }}_time" value="{{ value[11:16] }}">
   <input type="datetime-local" class="dt-native" name="{{ name }}_picker" step="60" value="{{ native_value }}">
   <button type="button" class="btn mini dt-now">Now</button>
 </div>
@@ -19,30 +20,77 @@
     <form method="post" action="/stop" class="stack">
       <input type="hidden" name="next" value="/">
       <label>Description <input name="description" value="{{ open.description }}"></label>
-      <button type="submit" class="btn primary wide">Stop timer</button>
-    </form>
-    <form method="post" action="/stop" class="stack subtle">
-      <input type="hidden" name="next" value="/">
-      <label>Description <input name="description" value="{{ open.description }}"></label>
-      <label>Stop at {{ dt('at', now().strftime('%Y%m%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
-      <button type="submit" class="btn wide">Stop at…</button>
+      <label>Stop at {{ dt('at', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
+      <button type="submit" name="mode" value="now" class="btn primary wide">Stop timer</button>
+      <button type="submit" name="mode" value="at" class="btn wide">Stop at…</button>
     </form>
   {% else %}
     <p class="eyebrow">No timer running</p>
-    <h1>Start tracking</h1>
-    <form method="post" action="/start" class="stack">
-      <input type="hidden" name="next" value="/">
-      <label>Job <input name="job" list="jobs" required autofocus></label>
-      <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
-      <label>Description <input name="description" placeholder="what you worked on"></label>
-      <label>Start at (blank = now) {{ dt('at') }}</label>
-      <div class="stop-fields" id="stop-fields" hidden>
-        <label>Stop at {{ dt('end', now().strftime('%Y%m%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
-        <p class="form-error" id="form-error" hidden></p>
-        <button type="submit" class="btn wide" formaction="/add">Record event</button>
-      </div>
-      <button type="submit" class="btn primary wide">Start timer</button>
-    </form>
+    <h1>Record something</h1>
+    <div class="tabs" id="record-tabs">
+      <button type="button" class="tab active" data-tab="hours">Hours</button>
+      <button type="button" class="tab" data-tab="mileage">Mileage</button>
+      <button type="button" class="tab" data-tab="items">Items</button>
+    </div>
+
+    <div class="tab-panel" data-panel="hours">
+      <form method="post" action="/start" class="stack">
+        <input type="hidden" name="next" value="/">
+        <label>Job <input name="job" list="jobs" required autofocus></label>
+        <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
+        <label>Description <input name="description" placeholder="what you worked on"></label>
+        <label>Start at (blank = now) {{ dt('at') }}</label>
+        <div class="stop-fields" id="stop-fields" hidden>
+          <label>Stop at {{ dt('end', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
+          <p class="form-error" id="form-error" hidden></p>
+          <button type="submit" class="btn wide" formaction="/add">Record event</button>
+        </div>
+        <button type="submit" class="btn primary wide">Start timer</button>
+      </form>
+    </div>
+
+    <div class="tab-panel" data-panel="mileage" hidden>
+      <form method="post" action="/mileage/new" class="stack">
+        <input type="hidden" name="next" value="/">
+        <div class="row">
+          <label>Date <input name="date" type="date" value="{{ now().date() }}"></label>
+          <label>Vehicle <input name="vehicle" list="vehicles" placeholder="truck"></label>
+          <datalist id="vehicles">{% for v in vehicles %}<option value="{{ v }}">{% endfor %}</datalist>
+        </div>
+        <div class="row">
+          <label>Start miles <input name="start_miles" type="number" step="0.1" required></label>
+          <label>End miles <input name="end_miles" type="number" step="0.1" required></label>
+        </div>
+        <div class="row">
+          <label>Start time <input name="start_time" type="time"></label>
+          <label>End time <input name="end_time" type="time"></label>
+        </div>
+        <div class="row">
+          <label>Client <select name="client"><option value="">none</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select></label>
+          <label>Rate/mile <input name="rate" type="number" step="0.01" placeholder="client default"></label>
+        </div>
+        <label>Description <input name="description" placeholder="where you drove"></label>
+        <button type="submit" class="btn primary wide">Record trip</button>
+      </form>
+    </div>
+
+    <div class="tab-panel" data-panel="items" hidden>
+      <form method="post" action="/items/new" enctype="multipart/form-data" class="stack">
+        <input type="hidden" name="next" value="/">
+        <label>Date <input name="date" type="date" value="{{ now().date() }}"></label>
+        <label>Description <input name="description" required></label>
+        <div class="row">
+          <label>Vendor <input name="vendor"></label>
+          <label>Amount <input name="amount" type="number" step="0.01" value="0"></label>
+        </div>
+        <div class="row">
+          <label>Client <select name="client"><option value="">none</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select></label>
+          <label>Job <input name="job"></label>
+        </div>
+        <label>Receipt <input type="file" name="receipt" accept="image/*,.pdf"></label>
+        <button type="submit" class="btn primary wide">Add item</button>
+      </form>
+    </div>
   {% endif %}
   </div>
 </section>
@@ -117,7 +165,18 @@
           <td><input type="checkbox" class="rowcheck" name="refs" value="items/{{ i.id }}.md"></td>
         </tr>
       {% endfor %}
-      {% if not entries and not items %}<tr><td colspan="7" class="empty">No entries or items yet. Start a timer or add an item.</td></tr>{% endif %}
+      {% for x in trips %}
+        <tr data-href="/mileage/{{ x.id|q }}/edit">
+          <td class="mono" data-sort="{{ x.date }}">{{ x.label }}{% if x.span %} {{ x.span }}{% endif %}</td>
+          <td class="mono" data-sort="{{ x.amount }}">{{ '%.1f'|format(x.miles) }} mi · ${{ '%.2f'|format(x.amount) }}</td>
+          <td data-sort="{{ x.client }}">{{ x.client or x.vehicle }}</td>
+          <td data-sort="{{ x.description }}">{{ x.vehicle }} {{ x.description }}</td>
+          <td data-sort="{{ x.status }}"><span class="tag {{ x.status }}">{{ x.status if x.status != 'pending' else '-' }}</span>{% if x.bill %} <span class="muted mono">{{ x.bill }}</span>{% endif %}</td>
+          <td class="mono">-</td>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="mileage/{{ x.id }}.md"></td>
+        </tr>
+      {% endfor %}
+      {% if not entries and not items and not trips %}<tr><td colspan="7" class="empty">Nothing recorded yet. Pick Hours, Mileage or Items above.</td></tr>{% endif %}
       </tbody>
     </table>
     </div>

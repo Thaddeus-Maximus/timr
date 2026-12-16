@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Edit trip {{ trip.id }}{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h2>Edit trip {{ trip.id }}</h2>
+  <form method="post" action="/mileage/{{ trip.id|q }}/edit" class="stack">
+    <div class="row">
+      <label>Date <input name="date" type="date" value="{{ trip.date|iso }}" required></label>
+      <label>Vehicle <input name="vehicle" value="{{ trip.vehicle }}"></label>
+    </div>
+    <div class="row">
+      <label>Start miles <input name="start_miles" type="number" step="0.1" value="{{ trip.start_miles }}"></label>
+      <label>End miles <input name="end_miles" type="number" step="0.1" value="{{ trip.end_miles }}"></label>
+    </div>
+    <div class="row">
+      <label>Start time <input name="start_time" type="time" value="{{ trip.start_time }}"></label>
+      <label>End time <input name="end_time" type="time" value="{{ trip.end_time }}"></label>
+    </div>
+    <div class="row">
+      <label>Client <select name="client"><option value="">none</option>{% for c in clients %}<option value="{{ c.id }}" {% if c.id == trip.client %}selected{% endif %}>{{ c.name or c.id }}</option>{% endfor %}</select></label>
+      <label>Rate/mile <input name="rate" type="number" step="0.01" value="{{ trip.rate or '' }}"></label>
+    </div>
+    <label>Description <input name="description" value="{{ trip.description }}"></label>
+    <label>Notes <textarea name="notes" rows="2">{{ trip.body }}</textarea></label>
+    <div class="row"><button class="btn primary" type="submit">Save</button><a class="btn" href="/">Cancel</a></div>
+  </form>
+  <p class="muted mono">{{ '%.1f'|format(trip.miles) }} miles · ${{ '%.2f'|format(trip.amount) }}</p>
+</section>
+{% endblock %}

@@ -26,7 +26,7 @@ def money(v) -> str:
 
 
 def roots(root: Path) -> dict[str, Path]:
-    return {name: root / name for name in ("clients", "items", "bills")}
+    return {name: root / name for name in ("clients", "items", "mileage", "bills")}
 
 
 def ensure_dirs(root: Path) -> None:
@@ -36,7 +36,8 @@ def ensure_dirs(root: Path) -> None:
 
 # --- clients -----------------------------------------------------------------
 CLIENT_DEFAULTS = {"name": "", "address": "", "contact": "", "email": "", "phone": "",
-                   "terms": "", "rate": 0.0, "markup": 0.0, "prefixes": [], "notes": ""}
+                   "terms": "", "rate": 0.0, "markup": 0.0, "prefixes": [], "notes": "",
+                   "mileage_rate": 0.0, "mileage_rates": {}}
 
 
 def load_client(root: Path, name: str) -> dict | None:
@@ -95,6 +96,25 @@ def rate_for(client: dict | None, job: str, fallback: float = 0.0) -> float:
         return fallback
 
 
+def mileage_rate(client: dict | None, year: int | None = None) -> float:
+    """Year-specific client rate, then client default, then zero."""
+    if not client:
+        return 0.0
+    year = year or date.today().year
+    rates = client.get("mileage_rates") or {}
+    if isinstance(rates, dict):
+        for key, value in rates.items():
+            if str(key) == str(year):
+                try:
+                    return float(value)
+                except (TypeError, ValueError):
+                    break
+    try:
+        return float(client.get("mileage_rate") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 # --- items -------------------------------------------------------------------
 ITEM_DEFAULTS = {"date": None, "description": "", "vendor": "", "client": "", "job": "",
                  "amount": 0.0, "markup": None, "status": "pending", "receipt": "", "bill": ""}
@@ -148,6 +168,71 @@ def item_line(item: dict, client: dict | None, default_markup: float = 0.0) -> d
             "client": item.get("client", ""), "job": item.get("job", ""),
             "item": item.get("id", ""), "qty": 1.0, "unit_price": round(amount, 2),
             "markup": markup, "amount": round(amount * (1 + markup / 100), 2)}
+
+
+# --- mileage -----------------------------------------------------------------
+MILEAGE_DEFAULTS = {"date": None, "vehicle": "", "start_miles": 0.0, "end_miles": 0.0,
+                    "start_time": "", "end_time": "", "client": "", "description": "",
+                    "rate": None, "status": "pending", "bill": ""}
+
+
+def load_mileage(root: Path, name: str) -> dict | None:
+    p = root / "mileage" / f"{name}.md"
+    if not p.exists():
+        return None
+    fields, split, _ = frontmatter.load(p.read_text(encoding="utf-8-sig"))
+    out = dict(MILEAGE_DEFAULTS)
+    out.update(fields)
+    out["id"] = name
+    out["body"] = split.body.strip()
+    out["ref"] = f"mileage/{name}.md"
+    return out
+
+
+def save_mileage(root: Path, name: str, fields: dict, body: str = "") -> Path:
+    ensure_dirs(root)   # need mileage folder too
+    p = root / "mileage" / f"{name}.md"
+    clean = {k: v for k, v in fields.items()
+             if k not in ("id", "body", "ref", "miles", "amount", "bill_by") and v not in (None, "")}
+    if clean.get("date"):
+        clean["date"] = format_day(clean["date"])
+    atomic_write(p, frontmatter.dump(clean, (body or "").strip() + "\n" if body else ""))
+    return p
+
+
+def mileage_numbers(item: dict) -> tuple[float, float]:
+    try:
+        miles = max(0.0, float(item.get("end_miles") or 0) - float(item.get("start_miles") or 0))
+        rate = float(item.get("rate") or 0)
+    except (TypeError, ValueError):
+        return 0.0, 0.0
+    return round(miles, 2), round(miles * rate, 2)
+
+
+def mileage_stem(date_value, description: str, existing: set[str]) -> str:
+    day = as_date(date_value) or date.today()
+    base = re.sub(r"[^a-z0-9]+", "-", (description or "trip").lower()).strip("-")[:40] or "trip"
+    stem = f"{format_day(day)}-{base}"
+    n = 2
+    while stem in existing:
+        stem = f"{format_day(day)}-{base}-{n}"
+        n += 1
+    return stem
+
+
+def mileage_line(trip: dict, client: dict | None, year: int | None = None) -> dict:
+    miles, amount = mileage_numbers(trip)
+    if trip.get("rate") in (None, ""):
+        rate = mileage_rate(client, year)
+        amount = round(miles * rate, 2)
+    else:
+        try:
+            rate = float(trip.get("rate"))
+        except (TypeError, ValueError):
+            rate = 0.0
+    return {"kind": "mileage", "job": trip.get("client", ""),
+            "description": f"{trip.get('vehicle', '')} - {trip.get('description', '')}".strip(" -"),
+            "miles": miles, "rate": rate, "amount": amount, "vehicle": trip.get("vehicle", "")}
 
 
 # --- bills -------------------------------------------------------------------
