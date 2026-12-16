@@ -51,10 +51,11 @@
 
 ## 5. UI
 
-- Main page: active timer cards above tabs for Hours / Mileage / Items.
-- Hours and items tables: client-side sort, immediate filters, checkbox
-  selection, row click to edit, GitHub-style activity heatmap (52 weeks,
-  job-color blend, darkest at 12h/day).
+- Main page: active timer cards, tabs for Hours / Mileage / Items and the
+  GitHub-style activity heatmap (52 weeks, job-color blend, darkest at 12h/day).
+- **Records** page: one unified table for hours, items and mileage with
+  client-side sort, immediate filters, checkbox selection and row click to edit.
+  `/entries`, `/hours` and `/items` redirect there.
 - Settings page edits all of `timr.yaml` including job color rules, and hosts
   backup export/import.
 

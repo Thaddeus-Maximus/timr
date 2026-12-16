@@ -9,7 +9,7 @@
 {% endmacro %}
 {% block title %}Timer · {{ user }}{% endblock %}
 {% block main %}
-<section class="card status" id="status" data-open="{{ open.line if open else '' }}" data-user="{{ user }}">
+<section class="card status" id="status" data-user="{{ user }}">
   <div class="status-main">
   <p class="who-label">{{ user }}</p>
   {% if open_entries or open_trips %}
@@ -47,7 +47,6 @@
     {% endfor %}
     </div>
   {% else %}
-    <p class="eyebrow">No timer running</p>
     <h1>Record something</h1>
     <div class="tabs" id="record-tabs">
       <button type="button" class="tab active" data-tab="hours">Hours</button>
@@ -118,100 +117,5 @@
     {% endfor %}
     </div>
   </div>
-</section>
-
-<section class="card">
-  <div class="titlebar"><h2>Hours &amp; items</h2></div>
-  <form method="get" action="/" class="filters row">
-    <label>Search <input name="q" value="{{ q }}" placeholder="job or description"></label>
-    <label>Job <input name="job" list="jobs" value="{{ job }}" placeholder="all"></label>
-    <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
-    <label>Status
-      <select name="status">
-        {% for s in ['all', 'pending', 'billed', 'ate'] %}
-        <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="btn">Filter</button>
-  </form>
-
-  <form method="post" class="bulk">
-    <input type="hidden" name="next" value="{{ back }}">
-    <div class="bulkbar">
-      <label class="inline"><input type="checkbox" id="checkall"> all</label>
-      <span class="selected" id="selected">0 selected</span>
-      <select name="client" title="client for new bill"><option value="">infer client</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select>
-      <button type="submit" formaction="/bills/new" class="btn primary">Bill selected</button>
-    </div>
-    <div class="table-scroll">
-    <table data-sort-table>
-      <thead><tr>
-        <th data-sortkey="label"><span>Day</span><span class="arrow"></span></th>
-        <th data-sortkey="duration"><span>Time / Amount</span><span class="arrow"></span></th>
-        <th data-sortkey="job"><span>Job / Client</span><span class="arrow"></span></th>
-        <th data-sortkey="description"><span>Description</span><span class="arrow"></span></th>
-        <th data-sortkey="status"><span>Status</span><span class="arrow"></span></th>
-        <th><span>Receipt</span></th>
-        <th></th>
-      </tr></thead>
-      <tbody>
-      {% for e in entries %}
-        <tr data-href="/edit/{{ e.line }}">
-          <td class="mono" data-sort="{{ e.start }}">{{ e.label }}</td>
-          <td class="mono" data-sort="{{ e.minutes if e.minutes is not none else 9999999 }}">{{ e.duration }}</td>
-          <td data-sort="{{ e.job }}"><span class="jobchip" style="{{ job_style(e.job) }}">{{ e.job }}</span></td>
-          <td data-sort="{{ e.description }}">{{ e.description }}</td>
-          <td data-sort="{{ e.status }}"><span class="tag {{ e.status }}">{{ e.status if e.status != 'pending' else '-' }}</span>{% if e.billed_by %} <span class="muted mono">{{ e.billed_by }}</span>{% endif %}</td>
-          <td class="mono">-</td>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="{{ e.ref }}"></td>
-        </tr>
-      {% endfor %}
-      {% for i in items %}
-        <tr data-href="/items/{{ i.id|q }}/edit">
-          <td class="mono" data-sort="{{ i.date }}">{{ i.label }}</td>
-          <td class="mono" data-sort="{{ i.amount }}">${{ '%.2f'|format(i.amount or 0) }}</td>
-          <td data-sort="{{ i.client }} {{ i.job }}">{% if i.job %}<span class="jobchip" style="{{ job_style(i.job) }}">{{ i.job }}</span>{% else %}{{ i.client }}{% endif %}</td>
-          <td data-sort="{{ i.description }}">{{ i.description }}{% if i.vendor %} · {{ i.vendor }}{% endif %}</td>
-          <td data-sort="{{ i.status }}"><span class="tag {{ i.status }}">{{ i.status if i.status != 'pending' else '-' }}</span>{% if i.bill %} <span class="muted mono">{{ i.bill }}</span>{% endif %}</td>
-          <td>{% if i.receipt %}<a href="/items/{{ i.id|q }}/receipt">{{ i.receipt }}</a>{% else %}-{% endif %}</td>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="i{{ i.id }}"></td>
-        </tr>
-      {% endfor %}
-      {% for x in trips %}
-        <tr data-href="/mileage/{{ x.id|q }}/edit">
-          <td class="mono" data-sort="{{ x.date }}">{{ x.label }}{% if x.span %} {{ x.span }}{% endif %}</td>
-          <td class="mono" data-sort="{{ x.amount }}">{{ '%.1f'|format(x.miles) }} mi · ${{ '%.2f'|format(x.amount) }}</td>
-          <td data-sort="{{ x.client }}">{{ x.client or x.vehicle }}</td>
-          <td data-sort="{{ x.description }}">{{ x.vehicle }} {{ x.description }}</td>
-          <td data-sort="{{ x.status }}"><span class="tag {{ x.status }}">{{ x.status if x.status != 'pending' else '-' }}</span>{% if x.bill %} <span class="muted mono">{{ x.bill }}</span>{% endif %}</td>
-          <td class="mono">-</td>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="m{{ x.id }}"></td>
-        </tr>
-      {% endfor %}
-      {% if not entries and not items and not trips %}<tr><td colspan="7" class="empty">Nothing recorded yet. Pick Hours, Mileage or Items above.</td></tr>{% endif %}
-      </tbody>
-    </table>
-    </div>
-  </form>
-</section>
-
-<section class="card">
-  <h2>Totals</h2>
-  <div class="chips">
-    <span class="chip">All <b>{{ summary.total }}</b></span>
-    <span class="chip billed">Billed <b>{{ summary.billed }}</b></span>
-    <span class="chip ate">Ate <b>{{ summary.ate }}</b></span>
-    <span class="chip pending">Pending <b>{{ summary.pending }}</b></span>
-  </div>
-</section>
-
-<section class="card">
-  <h2>Hours by job</h2>
-  <table>
-    <tbody>{% for r in totals %}
-      <tr><td>{{ r.job }}</td><td class="mono">{{ r.duration }}</td><td class="muted">{{ r.count }} entries</td></tr>
-    {% else %}<tr><td class="empty">No completed entries yet.</td></tr>{% endfor %}</tbody>
-  </table>
 </section>
 {% endblock %}

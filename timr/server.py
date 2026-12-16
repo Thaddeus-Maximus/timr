@@ -115,8 +115,10 @@ class App:
     ROUTES = [
         ("GET", r"/", "home"),
         ("GET", r"/people", "people"),
-        ("GET", r"/entries", "entries"),
-        ("GET", r"/hours", "entries"),
+        ("GET", r"/entries", "records"),
+        ("GET", r"/hours", "records"),
+        ("GET", r"/items", "records"),
+        ("GET", r"/records", "records"),
         ("GET", r"/edit/(?P<line>\d+)", "edit"),
         ("POST", r"/edit/(?P<line>\d+)", "edit_save"),
         ("POST", r"/edit/(?P<line>\d+)/delete", "entry_delete"),
@@ -214,53 +216,72 @@ class App:
         t = self._scoped(user)
         if t is None:
             return self.r_people(query)
-        job, status = query.get("job", ""), query.get("status", "pending")
-        q = query.get("q", "")
-        rows = t.entries(job=job or None, status=status, q=q, newest=True)
-        items = self.timer.items(status if status != "all" else None)
-        if job:
-            items = [i for i in items if i["client"] == job or i["job"] == job]
-        if q:
-            needle = q.strip().lower()
-            items = [i for i in items if needle in
-                     f"{i['description']} {i['vendor']} {i['client']} {i['job']}".lower()]
-        all_trips = self.timer.mileage()
-        vehicles = sorted({x["vehicle"] for x in all_trips if x.get("vehicle")})
-        trips = self.timer.mileage(status if status != "all" else None)
-        if job:
-            trips = [x for x in trips if x["client"] == job or x["vehicle"] == job]
-        if q:
-            needle = q.strip().lower()
-            trips = [x for x in trips if needle in
-                     f"{x['description']} {x['vehicle']} {x['client']}".lower()]
+        vehicles = sorted({x["vehicle"] for x in self.timer.mileage() if x.get("vehicle")})
         activity = t.activity()
         activity_hours = round(sum(c["hours"] for week in activity for c in week), 1)
-        return self.page("home.html", user=user, open=t.open_entry(), entries=rows, items=items,
-                         trips=trips, vehicles=vehicles,
+        return self.page("home.html", user=user, vehicles=vehicles,
                          open_entries=t.open_entries(), open_trips=t.open_trips(),
                          activity=activity, activity_hours=activity_hours,
-                         job=job, status=status, q=q, jobs=t.jobs(), clients=self.timer.clients(),
-                         back="/?" + urlencode({k: v for k, v in query.items() if v}),
-                         totals=t.totals(), summary=t.summary(),
+                         jobs=t.jobs(), clients=self.timer.clients(),
                          warnings=len(t.warnings()))
 
     def r_people(self, query, **_):
         return self.page("people.html", people=self.timer.users(), user=None,
                          warnings=len(self.timer.warnings()))
 
-    def r_entries(self, query, user=None, **_):
+    def r_records(self, query, user=None, **_):
         t = self._scoped(user)
         if t is None:
             raise Redirect("/people")
         job, status = query.get("job", ""), query.get("status", "all")
         q = query.get("q", "")
-        return self.page("entries.html", user=user,
-                         rows=t.entries(job=job or None, status=status, q=q, newest=True),
-                         clients=self.timer.clients(),
-                         job=job, status=status, q=q,
-                         back="/entries?" + urlencode({k: v for k, v in query.items() if v}),
-                         jobs=t.jobs(), by_day=t.by_day(status),
-                         totals=t.totals(status), summary=t.summary(),
+        needle = q.strip().lower()
+
+        def match(*parts):
+            return not needle or needle in " ".join(str(p or "") for p in parts).lower()
+
+        rows = []
+        for e in t.entries(newest=True):
+            if status != "all" and e["status"] != status:
+                continue
+            if job and not (e["job"] == job or e["job"].startswith(job + "/")):
+                continue
+            if not match(e["job"], e["description"]):
+                continue
+            rows.append({"ref": e["ref"], "kind": "Hours", "label": e["label"],
+                         "value": e["duration"], "sort": e["minutes"] or 0,
+                         "job": e["job"], "description": e["description"],
+                         "status": e["status"], "bill": e["billed_by"],
+                         "receipt": "", "href": f"/edit/{e['id']}"})
+        for i in self.timer.items():
+            if status != "all" and i["status"] != status:
+                continue
+            if job and not (i["client"] == job or i["job"] == job):
+                continue
+            if not match(i["description"], i["vendor"], i["client"], i["job"]):
+                continue
+            rows.append({"ref": i["ref"], "kind": "Item", "label": i["label"],
+                         "value": f"${float(i['amount'] or 0):,.2f}", "sort": float(i["amount"] or 0),
+                         "job": i["job"] or i["client"], "description": i["description"],
+                         "status": i["status"], "bill": i["bill"],
+                         "receipt": i["receipt"], "href": f"/items/{i['id']}/edit"})
+        for x in self.timer.mileage():
+            if status != "all" and x["status"] != status:
+                continue
+            if job and not (x["client"] == job or x["vehicle"] == job):
+                continue
+            if not match(x["description"], x["vehicle"], x["client"]):
+                continue
+            rows.append({"ref": x["ref"], "kind": "Mileage",
+                         "label": x["label"] + (f" {x['span']}" if x["span"] else ""),
+                         "value": f"{float(x['miles'] or 0):,.1f} mi", "sort": float(x["miles"] or 0),
+                         "job": x["client"] or x["vehicle"], "description": x["description"],
+                         "status": x["status"], "bill": x["bill"],
+                         "receipt": "", "href": f"/mileage/{x['id']}/edit"})
+        return self.page("records.html", user=user, rows=rows,
+                         clients=self.timer.clients(), job=job, status=status, q=q,
+                         back="/records?" + urlencode({k: v for k, v in query.items() if v}),
+                         by_day=t.by_day(status), totals=t.totals(status), summary=t.summary(),
                          warnings=len(t.warnings()))
 
     def r_edit(self, line, user=None, **_):

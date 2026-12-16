@@ -31,7 +31,7 @@ def test_bills_default_to_active_only(app_with_client):
 def test_billing_pages(app_with_client):
     app = app_with_client
     assert "THF Inc" in app.dispatch("GET", "/clients", {}, Form({}), {})
-    assert "Billable items" in app.dispatch("GET", "/items", {}, Form({}), {})
+    assert "Records" in app.dispatch("GET", "/records", {}, Form({}), {}, user="Thad")
     assert "Outstanding by client" in app.dispatch("GET", "/bills", {}, Form({}), {})
     assert "New client" in app.dispatch("GET", "/clients/new", {}, Form({}), {})
     assert "New fixed bid" in app.dispatch("GET", "/bills/new-fixed", {}, Form({}), {})

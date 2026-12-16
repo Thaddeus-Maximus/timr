@@ -20,12 +20,12 @@ def test_picker_and_pages(seeded):
 
     home = app.dispatch("GET", "/", {}, Form({}), {}, user="Thad")
     assert "Record something" in home and "Thad" in home
-    assert "Hours &amp; items" in home and 'name="refs" value="e1"' in home
-    assert 'data-tab="mileage"' in home and 'data-tab="items"' in home
-    assert 'class="legend"' not in home
+    assert "heatmap" in home and 'data-tab="mileage"' in home and 'data-tab="items"' in home
+    assert 'name="refs"' not in home
 
-    entries = app.dispatch("GET", "/entries", {}, Form({}), {}, user="Thad")
-    assert "By day" in entries and "By job" in entries
+    records = app.dispatch("GET", "/records", {}, Form({}), {}, user="Thad")
+    assert "Records" in records and 'name="refs" value="e1"' in records
+    assert "Bill selected" in records
     edit = app.dispatch("GET", "/edit/1", {}, Form({}), {}, user="Thad")
     assert "Edit e1" in edit
     lint = app.dispatch("GET", "/lint", {}, Form({}), {})
@@ -38,10 +38,10 @@ def test_home_includes_items_and_no_quick_mark_buttons(seeded):
                                   "client": "THF", "amount": 12})
     app = _app(seeded)
     home = app.dispatch("GET", "/", {}, Form({}), {}, user="Thad")
-    assert ref in home and "data-href=" in home
-    assert "Mark billed" not in home
-    entries = app.dispatch("GET", "/entries", {}, Form({}), {}, user="Thad")
-    assert "Mark billed" not in entries
+    assert ref not in home and "Mark billed" not in home
+    records = app.dispatch("GET", "/records", {}, Form({}), {}, user="Thad")
+    assert ref in records and "Hours" in records and "Item" in records
+    assert "Mark billed" not in records
 
 
 def test_start_stop_and_mark_routes(root):

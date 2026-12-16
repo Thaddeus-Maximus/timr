@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Records{% endblock %}
+{% block main %}
+<section class="card">
+  <div class="titlebar"><h2>Records</h2><a class="btn primary" href="/">+ Add</a></div>
+  <form method="get" action="/records" class="filters row">
+    <label>Search <input name="q" value="{{ q }}" placeholder="job or description"></label>
+    <label>Job / client <input name="job" list="jobs" value="{{ job }}" placeholder="all"></label>
+    <datalist id="jobs">{% for c in clients %}<option value="{{ c.id }}">{% endfor %}</datalist>
+    <label>Status
+      <select name="status">{% for s in ['all','pending','billed','ate'] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit" class="btn">Filter</button>
+  </form>
+
+  <form method="post" class="bulk">
+    <input type="hidden" name="next" value="{{ back }}">
+    <div class="bulkbar">
+      <label class="inline"><input type="checkbox" id="checkall"> all</label>
+      <span class="selected" id="selected">0 selected</span>
+      <select name="client" title="client for new bill"><option value="">infer client</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select>
+      <button type="submit" formaction="/bills/new" class="btn primary">Bill selected</button>
+    </div>
+    <div class="table-scroll">
+    <table data-sort-table>
+      <thead><tr>
+        <th data-sortkey="ref"><span>Ref</span><span class="arrow"></span></th>
+        <th data-sortkey="kind"><span>Type</span><span class="arrow"></span></th>
+        <th data-sortkey="date"><span>When</span><span class="arrow"></span></th>
+        <th data-sortkey="value"><span>Time / Amount</span><span class="arrow"></span></th>
+        <th data-sortkey="job"><span>Job / Client</span><span class="arrow"></span></th>
+        <th data-sortkey="description"><span>Description</span><span class="arrow"></span></th>
+        <th data-sortkey="status"><span>Status</span><span class="arrow"></span></th>
+        <th><span>Receipt</span></th>
+        <th></th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr data-href="{{ r.href }}">
+          <td class="mono" data-sort="{{ r.ref }}"><a href="{{ r.href }}">{{ r.ref }}</a></td>
+          <td data-sort="{{ r.kind }}">{{ r.kind }}</td>
+          <td class="mono" data-sort="{{ r.label }}">{{ r.label }}</td>
+          <td class="mono" data-sort="{{ r.sort }}">{{ r.value }}</td>
+          <td data-sort="{{ r.job }}"><span class="jobchip" style="{{ job_style(r.job) }}">{{ r.job }}</span></td>
+          <td data-sort="{{ r.description }}">{{ r.description }}</td>
+          <td data-sort="{{ r.status }}"><span class="tag {{ r.status }}">{{ r.status if r.status != 'pending' else '-' }}</span>{% if r.bill %} <span class="muted mono">{{ r.bill }}</span>{% endif %}</td>
+          <td>{% if r.receipt %}<a href="/items/{{ r.ref[1:] }}/receipt">receipt</a>{% else %}-{% endif %}</td>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="{{ r.ref }}"></td>
+        </tr>
+      {% else %}<tr><td colspan="9" class="empty">No records yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </form>
+</section>
+{% endblock %}

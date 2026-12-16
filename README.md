@@ -17,10 +17,12 @@ Open the page and pick a person — Thad, Noah or Tim. The choice is kept in thi
 browser (cookie + localStorage), so there's no sign-in. Hours are scoped to the
 selected person; mileage, items, clients and bills are shared.
 
-The main page has tabs for recording **Hours**, **Mileage** and **Items**. You
-can run several hours timers and mileage trips at once; each gets an **Active**
-card with its own Stop button. Entering a start time on the Hours tab starts a
-timer then; the Stop card takes the stop time.
+The main page shows active timers, the add tabs (**Hours**, **Mileage**,
+**Items**) and the activity heatmap. You can run several hours timers and
+mileage trips at once; each gets an **Active** card with its own Stop button.
+Entering a start time on the Hours tab starts a timer then; the Stop card takes
+the stop time. The unified **Records** page holds the sortable, filterable
+hours/items/mileage table — the old Hours and Items pages redirect there.
 
 | Command | Does |
 |---|---|
