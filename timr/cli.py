@@ -65,8 +65,8 @@ def cmd_stop(args):
     at = parse_when(args.at) if args.at else None
     if args.at and at is None:
         raise WriteError(f"can't read --at: {args.at!r}")
-    e = write_stop(_root(args), _user(args), at=at)
-    print(f"{_user(args)} stopped {e.ref}: {e.job} - {e.duration()}")
+    e = write_stop(_root(args), _user(args), at=at, ref=getattr(args, "ref", None))
+    print(f"{_user(args)} stopped {e['ref']}: {e['job']} - {e['duration']}")
     return 0
 
 
@@ -110,7 +110,7 @@ def cmd_status(args):
 
 def _cmd_mark(args, status):
     e = write_mark(_root(args), _user(args), args.ref, status)
-    print(f"{e.ref}: {e.job} → {status}")
+    print(f"{e['ref']}: {e['job']} → {status}")
     return 0
 
 
@@ -130,7 +130,7 @@ def cmd_edit(args):
     e = write_edit(_root(args), _user(args), args.ref, job=args.job,
                    description=args.description, start=args.start, end=args.end,
                    status=args.status)
-    print(f"{e.ref}: {e.job} - {e.description or '(no description)'} [{e.status}]")
+    print(f"{e['ref']}: {e['job']} - {e['description'] or '(no description)'} [{e['status']}]")
     return 0
 
 
@@ -218,7 +218,8 @@ def main(argv=None):
     p.add_argument("--at", help="start then instead of now")
     p.set_defaults(fn=cmd_start)
 
-    p = sub.add_parser("stop", parents=[person], help="stop the running timer")
+    p = sub.add_parser("stop", parents=[person], help="stop a running timer")
+    p.add_argument("ref", nargs="?", help="e.g. e12 (default: most recent open timer)")
     p.add_argument("--at", help="stop then instead of now")
     p.set_defaults(fn=cmd_stop)
 
@@ -238,7 +239,7 @@ def main(argv=None):
         ("pending", "pending", "clear an entry's status"),
     ):
         p = sub.add_parser(name, parents=[person], help=helptext)
-        p.add_argument("ref", help="e.g. Thad.md:3 (or 3 for your own file)")
+        p.add_argument("ref", help="e.g. e3, i4 or m5")
         p.set_defaults(fn=(lambda s: lambda a: _cmd_mark(a, s))(status))
 
     p = sub.add_parser("edit", parents=[person], help="edit one entry")

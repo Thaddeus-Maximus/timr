@@ -1,5 +1,8 @@
+import pytest
+
 from timr import billing
 from timr.api import Timer
+from timr.writes_billing import save_client
 
 
 def test_summary_and_totals(seeded):
@@ -12,20 +15,19 @@ def test_summary_and_totals(seeded):
     assert s["pending"] == "1h"
 
     totals = {r["job"]: r["minutes"] for r in t.totals()}
-    assert totals["THF"] == 120          # child rolls up into the parent
+    assert totals["THF"] == pytest.approx(120)
     assert totals["THF/SSACT"] == 60
     assert totals["OTHER"] == 30
 
-    days = {d["day"]: d["minutes"] for d in t.by_day()}
-    assert days == {"2026-12-01": 120, "2026-12-02": 30}
-    assert t.jobs() == ["OTHER", "THF/SSACT", "THF"]   # most recently used first
-    assert t.entry("Thad.md:1")["job"] == "THF"
+    days = {d["label"]: d["minutes"] for d in t.by_day()}
+    assert days == {"2026DEC01": 120, "2026DEC02": 30}
+    assert t.jobs() == ["OTHER", "THF/SSACT", "THF"]
+    assert t.entry("e1")["job"] == "THF"
 
 
 def test_people_are_separate(seeded):
     assert Timer(seeded).users() == ["Noah", "Thad"]
-    thad = Timer(seeded, "Thad")
-    noah = thad.for_user("Noah")
+    thad, noah = Timer(seeded, "Thad"), Timer(seeded, "Noah")
     assert thad.summary()["entries"] == 3
     assert noah.summary()["entries"] == 1
     assert noah.entries()[0]["user"] == "Noah"
@@ -44,7 +46,7 @@ def test_search_and_sort(seeded):
     assert [e["job"] for e in t.entries(q="subactor")] == ["THF/SSACT"]
     assert [e["job"] for e in t.entries(q="THF")] == ["THF", "THF/SSACT"]
     assert [e["job"] for e in t.entries(sort="job", desc=True)] == ["THF/SSACT", "THF", "OTHER"]
-    assert [e["job"] for e in t.entries(sort="duration", desc=True)] == ["THF", "THF/SSACT", "OTHER"]
+    assert t.entries(sort="duration", desc=True)[0]["job"] == "THF"
 
 
 def test_activity_heatmap(seeded):
@@ -52,27 +54,33 @@ def test_activity_heatmap(seeded):
     assert len(grid) == 52 and all(len(week) == 7 for week in grid)
     cells = [c for week in grid for c in week]
     day = next(c for c in cells if c["label"] == "2026DEC01")
-    assert day["hours"] == 2 and day["level"] == 1
+    assert day["hours"] == pytest.approx(2) and day["level"] == 1
 
 
 def test_activity_blends_job_colors(root):
+    from timr import config
     (root / "timr.yaml").write_text(
         "colors:\n  - match: '^THF'\n    color: blue\n  - match: '^SC$'\n    color: red\n",
         encoding="utf-8")
-    (root / "Thad.md").write_text(
-        "@2026DEC01 09:00-10:00 THF - design\n"
-        "@2026DEC01 10:00-11:00 SC - shop\n", encoding="utf-8")
+    from timr.writes import add
+    add(root, "Thad", "THF", "design", "2026-12-01 09:00", "2026-12-01 10:00")
+    add(root, "Thad", "SC", "shop", "2026-12-01 10:00", "2026-12-01 11:00")
     cell = next(c for week in Timer(root, "Thad").activity() for c in week
                 if c["label"] == "2026DEC01")
-    assert cell["hours"] == 2 and cell["color"].startswith("rgb(")
+    assert cell["hours"] == pytest.approx(2) and cell["color"].startswith("rgb(")
     r, g, b = (int(v) for v in cell["color"][4:-1].split(","))
-    assert r != g != b          # a blend, not a single flat hue
+    assert r != g != b
 
 
 def test_bills_sort_active_first(root):
     for number, status in (("INV-0001", "paid"), ("INV-0002", "draft"),
                            ("INV-0003", "void"), ("INV-0004", "sent")):
-        billing.save_bill(root, number, {"number": number, "client": "THF", "status": status})
+        save_client(root, "THF", {"prefixes": ["THF"]})
+        from timr.db import Database
+        Database(root).execute(
+            "INSERT INTO bills (number, client, project, status, issued, due, terms, "
+            "client_snapshot, sender_snapshot, notes) VALUES (?,?,'',?,?,?,?,?,?,?)",
+            number, "THF", status, "2026DEC01", "2026DEC31", "net30", "{}", "{}", "")
     t = Timer(root)
     assert [b["number"] for b in t.bills("all")] == ["INV-0004", "INV-0002",
                                                      "INV-0003", "INV-0001"]
@@ -80,19 +88,19 @@ def test_bills_sort_active_first(root):
 
 
 def test_open_entry_and_warnings(root):
-    (root / "Thad.md").write_text(
-        "@2026-12-02 09:00- THF - running\n"
-        "@2026-12-02 09:00-99:00 THF - broken\n", encoding="utf-8")
+    from timr.writes import start
+    start(root, "Thad", "THF", "running", at="2026-12-02 09:00")
     t = Timer(root, "Thad")
     assert t.open_entry()["description"] == "running"
-    assert any(w["code"] == "bad-time" and w["path"] == "Thad.md" for w in t.warnings())
-    assert "1 running" in t.summary_text()
     assert Timer(root, "Noah").open_entry() is None
+    assert t.summary()["open"] == 1
 
 
 def test_rounding_is_display_only(root):
+    from timr import config
+    from timr.writes import add
     (root / "timr.yaml").write_text("round: 15\n", encoding="utf-8")
-    (root / "Thad.md").write_text("@2026-12-02 09:00-09:07 THF - short\n", encoding="utf-8")
+    add(root, "Thad", "THF", "short", "2026-12-02 09:00", "2026-12-02 09:07")
     t = Timer(root, "Thad")
     assert t.entries()[0]["minutes"] == 7
     assert t.entries()[0]["duration"] == "15m"

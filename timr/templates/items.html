@@ -19,7 +19,7 @@
       <thead><tr><th></th><th data-sortkey="date"><span>Date</span><span class="arrow"></span></th><th data-sortkey="description"><span>Item</span><span class="arrow"></span></th><th>Vendor</th><th>Client</th><th>Amount</th><th>Status</th><th>Receipt</th></tr></thead>
       <tbody>{% for i in rows %}
         <tr>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="items/{{ i.id }}.md"></td>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="i{{ i.id }}"></td>
           <td class="mono" data-sort="{{ i.date }}">{{ i.date|day }}</td>
           <td data-sort="{{ i.description }}"><a href="/items/{{ i.id|q }}/edit">{{ i.description }}</a></td>
           <td>{{ i.vendor }}</td><td>{{ i.client }} {{ i.job }}</td>

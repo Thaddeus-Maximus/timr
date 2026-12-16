@@ -12,18 +12,40 @@
 <section class="card status" id="status" data-open="{{ open.line if open else '' }}" data-user="{{ user }}">
   <div class="status-main">
   <p class="who-label">{{ user }}</p>
-  {% if open %}
-    <p class="eyebrow">Running now</p>
-    <h1>{{ open.job }}</h1>
-    <p class="desc">{{ open.description or 'No description' }}</p>
-    <p class="elapsed" data-start="{{ open.start }}">since {{ open.start|replace('T', ' ') }}</p>
-    <form method="post" action="/stop" class="stack">
-      <input type="hidden" name="next" value="/">
-      <label>Description <input name="description" value="{{ open.description }}"></label>
-      <label>Stop at {{ dt('at', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
-      <button type="submit" name="mode" value="now" class="btn primary wide">Stop timer</button>
-      <button type="submit" name="mode" value="at" class="btn wide">Stop at…</button>
-    </form>
+  {% if open_entries or open_trips %}
+    <h1>Running now</h1>
+    <div class="active-list">
+    {% for e in open_entries %}
+      <div class="active-card">
+        <p class="eyebrow">Hours · {{ e.ref }}</p>
+        <h2>{{ e.job }}</h2>
+        <p class="desc">{{ e.description }}</p>
+        <p class="elapsed" data-start="{{ e.start }}">since {{ e.start|replace('T', ' ') }}</p>
+        <form method="post" action="/stop" class="stack">
+          <input type="hidden" name="next" value="/">
+          <input type="hidden" name="ref" value="{{ e.ref }}">
+          <label>Description <input name="description" value="{{ e.description }}"></label>
+          <label>Stop at {{ dt('at', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
+          <button type="submit" class="btn primary wide">Stop timer</button>
+        </form>
+      </div>
+    {% endfor %}
+    {% for x in open_trips %}
+      <div class="active-card">
+        <p class="eyebrow">Mileage · {{ x.ref }}</p>
+        <h2>{{ x.vehicle or 'Trip' }}</h2>
+        <p class="desc">{{ x.description }} · start {{ x.start_miles }}</p>
+        <form method="post" action="/mileage/stop" class="stack">
+          <input type="hidden" name="next" value="/">
+          <input type="hidden" name="ref" value="{{ x.ref }}">
+          <label>End miles <input name="end_miles" type="number" step="0.1" required></label>
+          <label>End time <input name="end_time" type="time"></label>
+          <label>Description <input name="description" value="{{ x.description }}"></label>
+          <button type="submit" class="btn primary wide">Stop trip</button>
+        </form>
+      </div>
+    {% endfor %}
+    </div>
   {% else %}
     <p class="eyebrow">No timer running</p>
     <h1>Record something</h1>
@@ -40,11 +62,6 @@
         <datalist id="jobs">{% for j in jobs %}<option value="{{ j }}">{% endfor %}</datalist>
         <label>Description <input name="description" placeholder="what you worked on"></label>
         <label>Start at (blank = now) {{ dt('at') }}</label>
-        <div class="stop-fields" id="stop-fields" hidden>
-          <label>Stop at {{ dt('end', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
-          <p class="form-error" id="form-error" hidden></p>
-          <button type="submit" class="btn wide" formaction="/add">Record event</button>
-        </div>
         <button type="submit" class="btn primary wide">Start timer</button>
       </form>
     </div>
@@ -59,11 +76,7 @@
         </div>
         <div class="row">
           <label>Start miles <input name="start_miles" type="number" step="0.1" required></label>
-          <label>End miles <input name="end_miles" type="number" step="0.1" required></label>
-        </div>
-        <div class="row">
           <label>Start time <input name="start_time" type="time"></label>
-          <label>End time <input name="end_time" type="time"></label>
         </div>
         <div class="row">
           <label>Client <select name="client"><option value="">none</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name or c.id }}</option>{% endfor %}</select></label>
@@ -162,7 +175,7 @@
           <td data-sort="{{ i.description }}">{{ i.description }}{% if i.vendor %} · {{ i.vendor }}{% endif %}</td>
           <td data-sort="{{ i.status }}"><span class="tag {{ i.status }}">{{ i.status if i.status != 'pending' else '-' }}</span>{% if i.bill %} <span class="muted mono">{{ i.bill }}</span>{% endif %}</td>
           <td>{% if i.receipt %}<a href="/items/{{ i.id|q }}/receipt">{{ i.receipt }}</a>{% else %}-{% endif %}</td>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="items/{{ i.id }}.md"></td>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="i{{ i.id }}"></td>
         </tr>
       {% endfor %}
       {% for x in trips %}
@@ -173,7 +186,7 @@
           <td data-sort="{{ x.description }}">{{ x.vehicle }} {{ x.description }}</td>
           <td data-sort="{{ x.status }}"><span class="tag {{ x.status }}">{{ x.status if x.status != 'pending' else '-' }}</span>{% if x.bill %} <span class="muted mono">{{ x.bill }}</span>{% endif %}</td>
           <td class="mono">-</td>
-          <td><input type="checkbox" class="rowcheck" name="refs" value="mileage/{{ x.id }}.md"></td>
+          <td><input type="checkbox" class="rowcheck" name="refs" value="m{{ x.id }}"></td>
         </tr>
       {% endfor %}
       {% if not entries and not items and not trips %}<tr><td colspan="7" class="empty">Nothing recorded yet. Pick Hours, Mileage or Items above.</td></tr>{% endif %}

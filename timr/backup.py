@@ -20,7 +20,8 @@ MAX_FILE = 32 * 1024 * 1024
 MAX_TOTAL = 256 * 1024 * 1024
 SKIP_DIRS = {".timr", "__pycache__", ".git", ".pytest_cache", "node_modules"}
 ALLOWED = {".md", ".markdown", ".txt", ".yaml", ".yml", ".json", ".csv",
-           ".xlsx", ".xls", ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"}
+           ".xlsx", ".xls", ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic",
+           ".sqlite"}
 
 
 class BackupError(ValueError):

@@ -146,6 +146,7 @@ class App:
         ("POST", r"/clients/(?P<cid>[^/]+)/edit", "client_edit_save"),
         ("POST", r"/mileage/new", "mileage_new"),
         ("POST", r"/mileage/mark", "mileage_mark"),
+        ("POST", r"/mileage/stop", "mileage_stop"),
         ("GET", r"/mileage/(?P<mid>[^/]+)/edit", "mileage_edit"),
         ("POST", r"/mileage/(?P<mid>[^/]+)/edit", "mileage_edit_save"),
         ("GET", r"/items", "items"),
@@ -176,7 +177,10 @@ class App:
         raise NotFound()
 
     def _scoped(self, user: str | None):
-        if not user or user not in self.timer.users():
+        if not user:
+            return None
+        known = self.timer.users()
+        if user not in known and known:
             return None
         return self.timer.for_user(user)
 
@@ -193,10 +197,16 @@ class App:
             raw = form.get(key) or form.get(key + "_picker") or ""
         return parse_when(raw) if raw else None
 
-    @staticmethod
-    def _check_own(user: str, ref: str) -> None:
-        name = str(ref).split(":", 1)[0]
-        if name and Path(name).stem != user:
+    def _check_own(self, user: str, ref: str) -> None:
+        from .api import parse_ref
+        try:
+            kind, ident = parse_ref(ref)
+        except ValueError:
+            raise WriteError("bad reference") from None
+        if kind != "entry":
+            return
+        owner = self.timer.q1("SELECT user FROM entries WHERE id=?", ident)
+        if owner and owner != user:
             raise WriteError("that entry belongs to another person")
 
     # --- pages ----------------------------------------------------------------
@@ -227,6 +237,7 @@ class App:
         activity_hours = round(sum(c["hours"] for week in activity for c in week), 1)
         return self.page("home.html", user=user, open=t.open_entry(), entries=rows, items=items,
                          trips=trips, vehicles=vehicles,
+                         open_entries=t.open_entries(), open_trips=t.open_trips(),
                          activity=activity, activity_hours=activity_hours,
                          job=job, status=status, q=q, jobs=t.jobs(), clients=self.timer.clients(),
                          back="/?" + urlencode({k: v for k, v in query.items() if v}),
@@ -254,7 +265,7 @@ class App:
 
     def r_edit(self, line, user=None, **_):
         t = self._scoped(user)
-        e = t.entry(f"{user}.md:{line}") if t else None
+        e = t.entry(f"e{line}") if t else None
         if e is None:
             raise NotFound()
         return self.page("edit.html", user=user, e=e, jobs=t.jobs(), warnings=len(t.warnings()))
@@ -262,7 +273,7 @@ class App:
     def r_entry_delete(self, line, user=None, **_):
         if self._scoped(user) is None:
             raise Redirect("/people")
-        write_delete(self.timer.root, user, f"{user}.md:{line}")
+        write_delete(self.timer.root, user, f"e{line}")
         self.timer.refresh()
         raise Redirect("/")
 
@@ -270,7 +281,7 @@ class App:
         t = self._scoped(user)
         if t is None:
             raise Redirect("/people")
-        write_edit(self.timer.root, user, f"{user}.md:{line}",
+        write_edit(self.timer.root, user, f"e{line}",
                    job=form.get("job", ""), description=form.get("description", ""),
                    start=form.get("start", ""), end=form.get("end", ""),
                    status=form.get("status", "pending"))
@@ -299,8 +310,9 @@ class App:
     def r_stop(self, form, user=None, **_):
         if self._scoped(user) is None:
             raise Redirect("/people")
-        at = None if form.get("mode") == "now" else self._when(form, "at")
-        write_stop(self.timer.root, user, at=at, description=form.get("description"))
+        at = self._when(form, "at")
+        write_stop(self.timer.root, user, at=at, description=form.get("description"),
+                   ref=form.get("ref") or None)
         self.timer.refresh()
         raise Redirect(self._back(form))
 
@@ -493,7 +505,7 @@ class App:
         raise Redirect(f"/clients/{name}/edit")
 
     def r_client_edit(self, cid, **_):
-        c = billing.load_client(self.timer.root, cid)
+        c = self.timer.client(cid)
         if c is None:
             raise NotFound()
         return self.page("client_edit.html", **self._bctx(client=c, new=False))
@@ -528,26 +540,32 @@ class App:
     def r_mileage_mark(self, form, **_):
         status = form.get("status", "pending")
         for ref in form.getlist("refs"):
-            if str(ref).startswith("mileage/") and str(ref).endswith(".md"):
-                writes_mileage.set_status(self.timer.root, Path(ref).stem, status)
+            try:
+                from .api import parse_ref
+                kind, _ = parse_ref(ref)
+            except ValueError:
+                continue
+            if kind == "trip":
+                writes_mileage.set_status(self.timer.root, ref, status)
+        self.timer.refresh()
+        raise Redirect(self._back(form))
+
+    def r_mileage_stop(self, form, **_):
+        writes_mileage.stop_trip(self.timer.root, form.get("ref", ""),
+                                 form.get("end_miles", ""), form.get("end_time", ""),
+                                 form.get("description"))
         self.timer.refresh()
         raise Redirect(self._back(form))
 
     def r_mileage_edit(self, mid, **_):
-        trip = billing.load_mileage(self.timer.root, mid)
+        trip = self.timer.trip(f"m{mid}")
         if trip is None:
             raise NotFound()
         return self.page("mileage_edit.html", **self._bctx(trip=trip,
                                                             clients=self.timer.clients()))
 
     def r_mileage_edit_save(self, mid, form, **_):
-        trip = billing.load_mileage(self.timer.root, mid)
-        if trip is None:
-            raise NotFound()
-        fields = {**{k: v for k, v in trip.items()
-                     if k not in ("id", "body", "ref", "miles", "amount")},
-                  **self._trip_form(form)}
-        billing.save_mileage(self.timer.root, mid, fields, form.get("notes", ""))
+        writes_mileage.edit_trip(self.timer.root, f"m{mid}", self._trip_form(form))
         self.timer.refresh()
         raise Redirect("/")
 
@@ -572,13 +590,18 @@ class App:
     def r_items_mark(self, form, **_):
         status = form.get("status", "pending")
         for ref in form.getlist("refs"):
-            if str(ref).startswith("items/") and str(ref).endswith(".md"):
-                writes_billing.set_item_status(self.timer.root, Path(ref).stem, status)
+            try:
+                from .api import parse_ref
+                kind, _ = parse_ref(ref)
+            except ValueError:
+                continue
+            if kind == "item":
+                writes_billing.set_item_status(self.timer.root, ref, status)
         self.timer.refresh()
         raise Redirect(self._back(form))
 
     def r_item_receipt(self, iid, **_):
-        item = billing.load_item(self.timer.root, iid)
+        item = self.timer.item(f"i{iid}")
         if item is None or not item.get("receipt"):
             raise NotFound()
         path = writes_billing.under_item(self.timer.root, item["receipt"])
@@ -587,25 +610,17 @@ class App:
         return ("file", path)
 
     def r_item_edit(self, iid, **_):
-        item = billing.load_item(self.timer.root, iid)
+        item = self.timer.item(f"i{iid}")
         if item is None:
             raise NotFound()
         return self.page("item_edit.html", **self._bctx(item=item, new=False,
                                                         clients=self.timer.clients()))
 
     def r_item_edit_save(self, iid, form, files, **_):
-        item = billing.load_item(self.timer.root, iid)
-        if item is None:
-            raise NotFound()
-        fields = {**{k: v for k, v in item.items() if k not in ("id", "body", "ref")},
-                  **self._item_form(form)}
         receipt = files.get("receipt")
-        if receipt:
-            suffix = Path(receipt[0] or "").suffix.lower() or ".jpg"
-            dest = f"{iid}{suffix}"
-            (self.timer.root / "items" / dest).write_bytes(receipt[1])
-            fields["receipt"] = dest
-        billing.save_item(self.timer.root, iid, fields, form.get("notes", ""))
+        writes_billing.update_item(self.timer.root, f"i{iid}", self._item_form(form),
+                                   receipt[0] if receipt else "",
+                                   receipt[1] if receipt else None)
         self.timer.refresh()
         raise Redirect("/items")
 
@@ -726,7 +741,7 @@ def make_handler(app: App):
                     else:
                         form = Form(parse_qs(body.decode("utf-8"), keep_blank_values=True))
                 user = cookie_user(self.headers.get("Cookie", ""))
-                with app.timer.index.lock:
+                with app.timer.db.lock:
                     out = app.dispatch(method, path, query, form, files, user=user)
                 if isinstance(out, tuple) and out[0] == "file":
                     p = out[1]
