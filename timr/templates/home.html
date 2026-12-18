@@ -46,8 +46,8 @@
       </div>
     {% endfor %}
     </div>
-  {% else %}
-    <h1>Record something</h1>
+  {% endif %}
+    <h1>Add another</h1>
     <div class="tabs" id="record-tabs">
       <button type="button" class="tab active" data-tab="hours">Hours</button>
       <button type="button" class="tab" data-tab="mileage">Mileage</button>
@@ -103,7 +103,6 @@
         <button type="submit" class="btn primary wide">Add item</button>
       </form>
     </div>
-  {% endif %}
   </div>
 </section>
 

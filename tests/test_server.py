@@ -19,7 +19,7 @@ def test_picker_and_pages(seeded):
     assert "Who's working?" in picker and "Thad" in picker and "Noah" in picker
 
     home = app.dispatch("GET", "/", {}, Form({}), {}, user="Thad")
-    assert "Record something" in home and "Thad" in home
+    assert "Add another" in home and "Thad" in home
     assert "heatmap" in home and 'data-tab="mileage"' in home and 'data-tab="items"' in home
     assert 'name="refs"' not in home
 
@@ -109,6 +109,22 @@ def test_settings_page_and_save(root):
     assert cfg.invoice_format == "HE-{seq:04d}" and cfg.invoice_start() == 7
     assert cfg.job_color("THF/SSACT") == "#3d2e17"
     assert cfg.business()["name"] == "Me"
+
+
+def test_can_add_timer_while_trip_is_running(root):
+    from timr.writes_mileage import create_trip
+    app = _app(root)
+    start(root, "Thad", "THF", "first", at=datetime(2026, 12, 1, 9, 0))
+    trip_ref, _ = create_trip(root, {"date": "2026-12-01", "vehicle": "truck",
+                                     "start_miles": 1000, "start_time": "09:00",
+                                     "client": "THF", "description": "driving"})
+    home = app.dispatch("GET", "/", {}, Form({}), {}, user="Thad")
+    assert "Add another" in home and 'data-tab="hours"' in home and trip_ref in home
+    with pytest.raises(Redirect):
+        app.dispatch("POST", "/start", {}, Form({
+            "job": ["SC"], "description": ["second"], "next": ["/"]}), {}, user="Thad")
+    assert len(Timer(root, "Thad").open_entries()) == 2
+    assert len(Timer(root).open_trips()) == 1
 
 
 def test_backup_import_reopens_live_database(seeded, tmp_path):
