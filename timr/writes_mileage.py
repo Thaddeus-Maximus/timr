@@ -36,16 +36,19 @@ def create_trip(root: Path, fields: dict, body: str = "") -> tuple[str, int]:
     amount = round(miles * (rate or 0), 2)
     ident = db.lastrowid(
         "INSERT INTO mileage (date, vehicle, start_miles, end_miles, miles, start_time, "
-        "end_time, client, description, rate, amount, status, bill) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'')",
+        "end_date, end_time, client, description, rate, amount, status, bill) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'')",
         day, str(fields.get("vehicle") or ""), start_miles, end_miles, miles,
-        str(fields.get("start_time") or ""), str(fields.get("end_time") or ""),
+        str(fields.get("start_time") or ""),
+        format_day(fields.get("end_date")) if fields.get("end_date") else "",
+        str(fields.get("end_time") or ""),
         str(fields.get("client") or ""), str(fields.get("description") or ""),
         rate, amount, str(fields.get("status") or "pending"))
     return ref_for("trip", ident), ident
 
 
-def stop_trip(root: Path, ref: str, end_miles, end_time="", description: str | None = None) -> dict:
+def stop_trip(root: Path, ref: str, end_miles, end_time="", description: str | None = None,
+              end_date: str = "") -> dict:
     kind, ident = parse_ref(ref)
     if kind != "trip":
         raise WriteError("not a mileage trip")
@@ -63,8 +66,10 @@ def stop_trip(root: Path, ref: str, end_miles, end_time="", description: str | N
     miles = round(end - float(row["start_miles"] or 0), 2)
     rate = float(row["rate"] or 0)
     desc = row["description"] if description is None else description.strip()
-    db.execute("UPDATE mileage SET end_miles=?, end_time=?, miles=?, amount=?, description=? WHERE id=?",
-               end, str(end_time or ""), miles, round(miles * rate, 2), desc, ident)
+    db.execute("UPDATE mileage SET end_miles=?, end_date=?, end_time=?, miles=?, amount=?, "
+               "description=? WHERE id=?",
+               end, format_day(end_date) if end_date else row["date"],
+               str(end_time or ""), miles, round(miles * rate, 2), desc, ident)
     return _trip(db.q("SELECT * FROM mileage WHERE id=?", ident)[0])
 
 
@@ -93,18 +98,19 @@ def edit_trip(root: Path, ref: str, fields: dict) -> dict:
         raise WriteError(f"no such trip: {ref}")
     row = rows[0]
     values = dict(row)
-    for key in ("date", "vehicle", "start_miles", "end_miles", "start_time", "end_time",
-                "client", "description", "rate", "status"):
+    for key in ("date", "vehicle", "start_miles", "end_miles", "start_time", "end_date",
+                "end_time", "client", "description", "rate", "status"):
         if key in fields:
             values[key] = fields[key]
     values["date"] = format_day(values.get("date"))
+    values["end_date"] = format_day(values.get("end_date")) if values.get("end_date") else ""
     miles, amount = mileage_numbers(values)
     db.execute("UPDATE mileage SET date=?, vehicle=?, start_miles=?, end_miles=?, miles=?, "
-               "start_time=?, end_time=?, client=?, description=?, rate=?, amount=?, status=? "
-               "WHERE id=?",
+               "start_time=?, end_date=?, end_time=?, client=?, description=?, rate=?, amount=?, "
+               "status=? WHERE id=?",
                values["date"], values["vehicle"], float(values["start_miles"] or 0),
                float(values["end_miles"]) if values.get("end_miles") not in (None, "") else None,
-               miles, values["start_time"], values["end_time"], values["client"],
+               miles, values["start_time"], values["end_date"], values["end_time"], values["client"],
                values["description"],
                float(values["rate"]) if values.get("rate") not in (None, "") else None,
                amount, values["status"], ident)

@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS items (
   client TEXT, job TEXT, amount REAL, markup REAL, status TEXT, receipt TEXT, bill TEXT);
 CREATE TABLE IF NOT EXISTS mileage (
   id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, vehicle TEXT, start_miles REAL,
-  end_miles REAL, miles REAL, start_time TEXT, end_time TEXT, client TEXT,
+  end_miles REAL, miles REAL, start_time TEXT, end_date TEXT, end_time TEXT, client TEXT,
   description TEXT, rate REAL, amount REAL, status TEXT, bill TEXT);
 CREATE TABLE IF NOT EXISTS bills (
   number TEXT PRIMARY KEY, client TEXT, project TEXT, status TEXT, issued TEXT, due TEXT,
@@ -56,6 +56,9 @@ class Database:
             cols = {r[1] for r in self.db.execute("PRAGMA table_info(clients)")}
             if "rates" not in cols:
                 self.db.execute("ALTER TABLE clients ADD COLUMN rates TEXT")
+            mcols = {r[1] for r in self.db.execute("PRAGMA table_info(mileage)")}
+            if "end_date" not in mcols:
+                self.db.execute("ALTER TABLE mileage ADD COLUMN end_date TEXT")
             self.db.execute("INSERT OR REPLACE INTO meta VALUES ('schema', ?)", (str(SCHEMA),))
             self.db.commit()
 

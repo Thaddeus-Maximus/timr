@@ -25,10 +25,10 @@ def test_multiple_open_timers(root):
     assert [e["ref"] for e in t.open_entries()] == ["e2"]
 
 
-def test_stop_before_start_is_refused(root):
-    start(root, "Thad", "THF", "one", at=datetime(2026, 12, 2, 9, 0))
-    with pytest.raises(WriteError, match="before the start"):
-        stop(root, "Thad", at=datetime(2026, 12, 2, 8, 0), now=datetime(2026, 12, 2, 10, 0))
+def test_stop_before_start_rolls_to_next_day(root):
+    start(root, "Thad", "THF", "one", at=datetime(2026, 12, 2, 23, 0))
+    e = stop(root, "Thad", at=datetime(2026, 12, 2, 1, 0), now=datetime(2026, 12, 3, 10, 0))
+    assert e["end"] == "2026-12-03T01:00"
 
 
 def test_mark_and_edit(seeded):

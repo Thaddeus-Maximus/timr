@@ -85,7 +85,7 @@ def stop(root: Path, user: str, at=None, now=None,
         raise WriteError(f"{end:%d %b %Y %H:%M} is in the future")
     start_dt = datetime.fromisoformat(row["start"])
     if end.replace(second=0, microsecond=0) < start_dt.replace(second=0, microsecond=0):
-        raise WriteError("stop time is before the start time")
+        end += timedelta(days=1)   # crossed midnight
     desc = row["description"] if description is None else description.strip()
     db.execute("UPDATE entries SET end=?, description=? WHERE id=?",
                end.strftime("%Y-%m-%dT%H:%M"), desc, row["id"])

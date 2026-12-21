@@ -35,8 +35,8 @@ def test_open_trip_can_be_stopped(root):
                                 "client": "THF", "description": "site visit"})
     assert Timer(root).trip(ref)["open"]
     assert len(Timer(root).open_trips()) == 1
-    t = stop_trip(root, ref, 1012, "10:00")
-    assert t["miles"] == 12
+    t = stop_trip(root, ref, 1012, "10:00", end_date="2026-12-02")
+    assert t["miles"] == 12 and t["end_date"] == "2026DEC02"
 
 
 def test_mileage_billing(root):

@@ -20,7 +20,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from . import backup, billing, config as config_mod, pdf as pdf_mod, writes_billing, \
     writes_config, writes_mileage
 from .api import Timer
-from .model import format_day
+from .model import format_day, parse_day
 from .parse import parse_when
 from .paths import STATE_DIR
 from .writes import WriteError, add as write_add, delete as write_delete, edit as write_edit, \
@@ -194,7 +194,8 @@ class App:
     def _when(form, key: str):
         """Desktop date+time pair, mobile datetime-local, or flexible text."""
         if form.get(key + "_date"):
-            raw = f"{form.get(key + '_date')} {form.get(key + '_time', '')}".strip()
+            tm = form.get(key + "_time") or datetime.now().strftime("%H:%M")
+            raw = f"{form.get(key + '_date')} {tm}".strip()
         else:
             raw = form.get(key) or form.get(key + "_picker") or ""
         return parse_when(raw) if raw else None
@@ -249,6 +250,7 @@ class App:
             if not match(e["job"], e["description"]):
                 continue
             rows.append({"ref": e["ref"], "kind": "Hours", "label": e["label"],
+                         "sort_date": e["start"] or "",
                          "value": e["duration"], "sort": e["minutes"] or 0,
                          "job": e["job"], "description": e["description"],
                          "status": e["status"], "bill": e["billed_by"],
@@ -261,6 +263,8 @@ class App:
             if not match(i["description"], i["vendor"], i["client"], i["job"]):
                 continue
             rows.append({"ref": i["ref"], "kind": "Item", "label": i["label"],
+                         "sort_date": (parse_day(i.get("date")).isoformat()
+                                       if parse_day(i.get("date")) else ""),
                          "value": f"${float(i['amount'] or 0):,.2f}", "sort": float(i["amount"] or 0),
                          "job": i["job"] or i["client"], "description": i["description"],
                          "status": i["status"], "bill": i["bill"],
@@ -274,6 +278,8 @@ class App:
                 continue
             rows.append({"ref": x["ref"], "kind": "Mileage",
                          "label": x["label"] + (f" {x['span']}" if x["span"] else ""),
+                         "sort_date": (parse_day(x.get("date")).isoformat()
+                                       if parse_day(x.get("date")) else ""),
                          "value": f"{float(x['miles'] or 0):,.1f} mi", "sort": float(x["miles"] or 0),
                          "job": x["client"] or x["vehicle"], "description": x["description"],
                          "status": x["status"], "bill": x["bill"],
@@ -550,7 +556,7 @@ class App:
     def _trip_form(form) -> dict:
         return {k: form.get(k, "") for k in
                 ("date", "vehicle", "start_miles", "end_miles", "start_time",
-                 "end_time", "client", "description", "rate", "status")}
+                 "end_date", "end_time", "client", "description", "rate", "status")}
 
     def r_mileage_new(self, form, **_):
         writes_mileage.create_trip(self.timer.root, self._trip_form(form),
@@ -574,7 +580,7 @@ class App:
     def r_mileage_stop(self, form, **_):
         writes_mileage.stop_trip(self.timer.root, form.get("ref", ""),
                                  form.get("end_miles", ""), form.get("end_time", ""),
-                                 form.get("description"))
+                                 form.get("description"), form.get("end_date", ""))
         self.timer.refresh()
         raise Redirect(self._back(form))
 

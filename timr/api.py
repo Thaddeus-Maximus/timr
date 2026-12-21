@@ -174,6 +174,8 @@ class Timer:
         d["path"] = f"mileage/{r['id']}.md"
         d["span"] = (f"{d['start_time'][:5]}-{d['end_time'][:5]}"
                      if d.get("start_time") and d.get("end_time") else "")
+        if d.get("end_date") and d["end_date"] != d.get("date"):
+            d["span"] = f"{d['date']} -> {d['end_date']}"
         d["open"] = d.get("end_miles") is None
         return d
 

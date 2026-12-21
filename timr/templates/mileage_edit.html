@@ -14,6 +14,7 @@
     </div>
     <div class="row">
       <label>Start time <input name="start_time" type="time" value="{{ trip.start_time }}"></label>
+      <label>End date <input name="end_date" type="date" value="{{ trip.end_date|iso if trip.end_date else trip.date|iso }}"></label>
       <label>End time <input name="end_time" type="time" value="{{ trip.end_time }}"></label>
     </div>
     <div class="row">

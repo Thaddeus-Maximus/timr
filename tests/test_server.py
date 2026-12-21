@@ -111,6 +111,13 @@ def test_settings_page_and_save(root):
     assert cfg.business()["name"] == "Me"
 
 
+def test_records_uses_sortable_date_keys(seeded):
+    app = _app(seeded)
+    html = app.dispatch("GET", "/records", {}, Form({}), {}, user="Thad")
+    assert 'data-sort="2026-12-01T09:00"' in html
+    assert 'data-sort="2026DEC01"' not in html
+
+
 def test_can_add_timer_while_trip_is_running(root):
     from timr.writes_mileage import create_trip
     app = _app(root)

@@ -66,12 +66,13 @@ def main(argv=None):
             miles, amount = billing.mileage_numbers(t)
             cur = db.execute(
                 "INSERT INTO mileage (date, vehicle, start_miles, end_miles, miles, start_time, "
-                "end_time, client, description, rate, amount, status, bill) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "end_date, end_time, client, description, rate, amount, status, bill) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 billing.format_day(t.get("date")), t.get("vehicle", ""),
                 float(t.get("start_miles") or 0),
                 float(t.get("end_miles")) if t.get("end_miles") not in (None, "") else None,
-                miles, t.get("start_time", ""), t.get("end_time", ""), t.get("client", ""),
+                miles, t.get("start_time", ""), t.get("end_date", ""),
+                t.get("end_time", ""), t.get("client", ""),
                 t.get("description", ""),
                 float(t.get("rate")) if t.get("rate") not in (None, "") else None,
                 amount, t.get("status", "pending"), t.get("bill", ""))
