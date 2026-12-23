@@ -77,7 +77,7 @@ def test_stop_at_and_description(root):
     start(root, "Thad", "THF", "original", at=datetime(2026, 12, 1, 9, 0))
     with pytest.raises(Redirect):
         app.dispatch("POST", "/stop", {}, Form({
-            "ref": ["e1"], "at_date": ["2026-12-01"], "at_time": ["10:30"],
+            "ref": ["e1"], "at": ["2026-12-01T10:30"],
             "description": ["rewritten"], "next": ["/"]}), {}, user="Thad")
     e = Timer(root).entry("e1")
     assert e["end"] == "2026-12-01T10:30" and e["description"] == "rewritten"

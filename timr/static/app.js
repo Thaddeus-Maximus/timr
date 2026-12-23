@@ -2,6 +2,41 @@
   "use strict";
   var COOKIE = "timr_user";
 
+  // Save in place: on error, show a banner and keep everything the user typed.
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (form.method.toLowerCase() !== "post" || form.dataset.plain === "1") return;
+    e.preventDefault();
+    var submitter = e.submitter;
+    var action = (submitter && submitter.getAttribute("formaction")) ||
+                 form.getAttribute("action") || location.pathname;
+    var data = new FormData(form);
+    if (submitter && submitter.name) data.append(submitter.name, submitter.value);
+    var banner = document.getElementById("ajax-error");
+    if (banner) { banner.hidden = true; banner.textContent = ""; }
+    fetch(action, {
+      method: "POST", body: data, credentials: "same-origin",
+      headers: { "X-timr-ajax": "1" }
+    }).then(function (r) {
+      return r.json().then(function (j) { return { status: r.status, json: j }; });
+    }).then(function (res) {
+      if (res.status >= 200 && res.status < 300 && res.json.ok) {
+        location.reload();
+        return;
+      }
+      if (banner) {
+        banner.textContent = res.json.error || "Couldn't save";
+        banner.hidden = false;
+        banner.scrollIntoView({ block: "center" });
+      }
+    }).catch(function () {
+      if (banner) {
+        banner.textContent = "Couldn't reach the server";
+        banner.hidden = false;
+      }
+    });
+  });
+
   function setUser(name) {
     localStorage.setItem(COOKIE, name);
     document.cookie = COOKIE + "=" + encodeURIComponent(name) + "; path=/; max-age=31536000; SameSite=Lax";
@@ -94,83 +129,15 @@
     });
   });
 
-  // Desktop uses native date + time pickers; mobile keeps one datetime picker.
-  function dtField(name) { return document.querySelector('.dtfield[data-dt="' + name + '"]'); }
-  function dtValue(name) {
-    var f = dtField(name);
-    if (!f) return "";
-    if (matchMedia("(max-width: 700px)").matches) return f.querySelector(".dt-native").value.trim();
-    return (f.querySelector(".dt-date").value + " " + f.querySelector(".dt-time").value).trim();
-  }
   function pad(n) { return String(n).padStart(2, "0"); }
-  var syncStop = null;
-  function nowText() {
-    var d = new Date();
-    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " +
-           pad(d.getHours()) + ":" + pad(d.getMinutes());
-  }
-  function syncDt() {
-    document.querySelectorAll(".dtfield").forEach(function (f) {
-      var mobile = matchMedia("(max-width: 700px)").matches;
-      f.querySelector(".dt-date").disabled = mobile;
-      f.querySelector(".dt-time").disabled = mobile;
-      f.querySelector(".dt-native").disabled = !mobile;
-    });
-  }
-  window.addEventListener("resize", syncDt);
-  syncDt();
   document.querySelectorAll(".dt-now").forEach(function (b) {
     b.addEventListener("click", function () {
-      var f = b.closest(".dtfield");
-      var v = nowText();
-      f.querySelector(".dt-date").value = v.slice(0, 10);
-      f.querySelector(".dt-time").value = v.slice(11);
-      f.querySelector(".dt-native").value = v.replace(" ", "T");
-      syncDt();
-      if (typeof syncStop === "function") syncStop();
+      var d = new Date();
+      b.closest(".dtfield").querySelector("input[type=datetime-local]").value =
+        d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" +
+        pad(d.getHours()) + ":" + pad(d.getMinutes());
     });
   });
-
-  // A back-dated start reveals a stop time and a one-go "Record event" button.
-  var atField = dtField("at");
-  var stopFields = document.getElementById("stop-fields");
-  if (atField && stopFields) {
-    var endField = dtField("end");
-    var formError = document.getElementById("form-error");
-    var showError = function (message) {
-      if (!formError) return;
-      formError.textContent = message;
-      formError.hidden = !message;
-    };
-    syncStop = function () {
-      var on = !!dtValue("at");
-      stopFields.hidden = !on;
-      if (!on) showError("");
-    };
-    atField.querySelectorAll("input").forEach(function (el) {
-      el.addEventListener("input", syncStop);
-      el.addEventListener("change", syncStop);
-    });
-    endField.querySelectorAll("input").forEach(function (el) {
-      el.addEventListener("input", function () { showError(""); });
-    });
-    syncStop();
-
-    var record = stopFields.querySelector('[formaction="/add"]');
-    if (record) record.addEventListener("click", function (e) {
-      var a = dtValue("at"), b = dtValue("end"), message = "";
-      if (!a) message = "Enter a start time.";
-      else if (!b) message = "Enter a stop time.";
-      else {
-        var av = new Date(a.replace(" ", "T")), bv = new Date(b.replace(" ", "T"));
-        if (!isNaN(av) && !isNaN(bv) && bv <= av) message = "Stop time must be after start time.";
-      }
-      if (message) {
-        e.preventDefault();
-        showError(message);
-      }
-    });
-  }
 
   // Client-side column sorting. A second click on the same header reverses it.
   document.querySelectorAll("table[data-sort-table]").forEach(function (table) {

@@ -21,7 +21,7 @@ from . import backup, billing, config as config_mod, pdf as pdf_mod, writes_bill
     writes_config, writes_mileage
 from .api import Timer
 from .model import format_day, parse_day
-from .parse import parse_when
+from .when import parse_when
 from .paths import STATE_DIR
 from .writes import WriteError, add as write_add, delete as write_delete, edit as write_edit, \
     mark as write_mark, start as write_start, stop as write_stop
@@ -191,14 +191,16 @@ class App:
         return nxt if nxt.startswith("/") and not nxt.startswith("//") else "/"
 
     @staticmethod
+    @staticmethod
     def _when(form, key: str):
-        """Desktop date+time pair, mobile datetime-local, or flexible text."""
-        if form.get(key + "_date"):
-            tm = form.get(key + "_time") or datetime.now().strftime("%H:%M")
-            raw = f"{form.get(key + '_date')} {tm}".strip()
-        else:
-            raw = form.get(key) or form.get(key + "_picker") or ""
-        return parse_when(raw) if raw else None
+        """One datetime field, parsed strictly; bad input raises WriteError."""
+        raw = form.get(key) or form.get(key + "_picker") or ""
+        if not raw:
+            return None
+        got = parse_when(raw)
+        if got is None:
+            raise WriteError("time must be HH:MM, YYYY-MM-DD HH:MM or YYYYMONDD HH:MM")
+        return got
 
     def _check_own(self, user: str, ref: str) -> None:
         from .api import parse_ref
@@ -750,6 +752,7 @@ def make_handler(app: App):
             url = urlparse(self.path)
             path = url.path
             query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
+            ajax = self.headers.get("X-timr-ajax") == "1"
             try:
                 if method == "GET" and path.startswith("/static/"):
                     p = (STATIC / unquote(path[8:])).resolve()
@@ -775,6 +778,9 @@ def make_handler(app: App):
                 user = cookie_user(self.headers.get("Cookie", ""))
                 with app.timer.db.lock:
                     out = app.dispatch(method, path, query, form, files, user=user)
+                if ajax and isinstance(out, Redirect):
+                    return self._send(200, json.dumps({"ok": True, "url": out.url}).encode(),
+                                      "application/json")
                 if isinstance(out, tuple) and out[0] == "file":
                     p = out[1]
                     ctype = "application/zip" if p.suffix.lower() == ".zip" else \
@@ -792,19 +798,25 @@ def make_handler(app: App):
                     return self._send(200, body if isinstance(body, bytes) else body.encode("utf-8"), out[0])
                 return self._send(200, out.encode("utf-8"))
             except Redirect as r:
+                if ajax:
+                    return self._send(200, json.dumps({"ok": True, "url": r.url}).encode(),
+                                      "application/json")
                 self._send(303, b"", headers={"Location": r.url})
             except NotFound:
                 self._send(404, app.page("error.html", title="Not found", message=f"Nothing at {path}",
                                          user=None, warnings=0).encode("utf-8"))
             except (WriteError, KeyError, ValueError) as e:
                 msg = str(e) if isinstance(e, WriteError) else f"{type(e).__name__}: {e}"
-                if path.startswith("/api/"):
+                if ajax or path.startswith("/api/"):
                     return self._send(400, json.dumps({"error": msg}).encode(), "application/json")
                 self._send(400, app.page("error.html", title="Couldn't save", message=msg,
                                          user=None, warnings=0).encode("utf-8"))
             except Exception:
                 tb = traceback.format_exc()
                 print(tb)
+                if ajax:
+                    return self._send(500, json.dumps({"error": "unexpected server error"}).encode(),
+                                      "application/json")
                 self._send(500, app.page("error.html", title="Error", message=tb,
                                          user=None, warnings=0).encode("utf-8"))
 

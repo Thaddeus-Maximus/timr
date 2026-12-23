@@ -7,7 +7,7 @@ from pathlib import Path
 from .api import parse_ref, ref_for
 from .billing import format_day, mileage_numbers
 from .db import Database
-from .writes import WriteError, _when
+from .writes import WriteError
 
 
 def _trip(row) -> dict:

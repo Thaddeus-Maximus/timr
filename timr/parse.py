@@ -11,9 +11,8 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, time, timedelta
 
-from dateutil import parser as du
-
 from .model import Entry, Warning, format_day, parse_day
+from .when import clock as _strict_clock, parse_when
 
 STATUS_TAGS = {"billed", "ate"}
 _LINE = re.compile(
@@ -26,51 +25,12 @@ _BILL = re.compile(r"\s*\[bill:\s*([^\]]+)\]\s*$", re.I)
 _LEADING_DASH = re.compile(r"^\s*[—–-]\s*")
 
 
-def _clock(text: str) -> time | None:
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})", text.strip())
-    if not m:
-        return None
-    try:
-        return time(int(m.group(1)), int(m.group(2)))
-    except ValueError:
-        return None
+_clock = _strict_clock
 
 
 def parse_time(text: str) -> time | None:
-    """A wall-clock time: `09:00`, `9am`, `9:30pm`, `2130`."""
-    t = text.strip()
-    if not t:
-        return None
-    got = _clock(t)
-    if got:
-        return got
-    try:
-        return du.parse(t, default=datetime(2000, 1, 1)).time().replace(second=0, microsecond=0)
-    except (ValueError, OverflowError):
-        return None
-
-
-def parse_when(text: str, now: datetime | None = None) -> datetime | None:
-    """Any reasonable date/time for `--at` or a web form, relative to `now`."""
-    now = now or datetime.now()
-    now = now.replace(second=0, microsecond=0)
-    t = text.strip()
-    if not t:
-        return None
-    low = " ".join(t.lower().split())
-    if low == "now":
-        return now
-    for word, days in (("yesterday", -1), ("today", 0), ("tomorrow", 1)):
-        if low == word or low.startswith(word + " "):
-            rest = t[len(word):].strip()
-            tm = parse_time(rest) if rest else time(now.hour, now.minute)
-            if tm is None:
-                return None
-            return datetime.combine(now.date() + timedelta(days=days), tm)
-    try:
-        return du.parse(t, default=now).replace(second=0, microsecond=0)
-    except (ValueError, OverflowError):
-        return None
+    """Strict 24-hour wall-clock time (`HH:MM`)."""
+    return _strict_clock(text)
 
 
 def parse_line(raw: str, path: str, line: int, user: str = "") -> tuple[Entry | None, list[Warning]]:

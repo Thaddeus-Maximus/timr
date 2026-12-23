@@ -1,9 +1,7 @@
 {% extends "base.html" %}
-{% macro dt(name, value='', native_value='') %}
-<div class="dtfield" data-dt="{{ name }}">
-  <input type="date" class="dt-date" name="{{ name }}_date" value="{{ value[:10] }}">
-  <input type="time" class="dt-time" name="{{ name }}_time" value="{{ value[11:16] }}">
-  <input type="datetime-local" class="dt-native" name="{{ name }}_picker" step="60" value="{{ native_value }}">
+{% macro dt(name, value='') %}
+<div class="dtfield">
+  <input type="datetime-local" name="{{ name }}" step="60" value="{{ value }}">
   <button type="button" class="btn mini dt-now">Now</button>
 </div>
 {% endmacro %}
@@ -25,7 +23,7 @@
           <input type="hidden" name="next" value="/">
           <input type="hidden" name="ref" value="{{ e.ref }}">
           <label>Description <input name="description" value="{{ e.description }}"></label>
-          <label>Stop at {{ dt('at', now().strftime('%Y-%m-%d %H:%M'), now().strftime('%Y-%m-%dT%H:%M')) }}</label>
+          <label>Stop at {{ dt('at', now().strftime('%Y-%m-%dT%H:%M')) }}</label>
           <button type="submit" class="btn primary wide">Stop timer</button>
         </form>
       </div>

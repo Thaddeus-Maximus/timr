@@ -7,7 +7,7 @@ from pathlib import Path
 from .api import parse_ref, ref_for
 from .db import Database
 from .model import duration_text, round_minutes
-from .parse import parse_when
+from .when import parse_when
 
 STATUSES = ("pending", "billed", "ate")
 
@@ -33,13 +33,25 @@ def _entry_dict(row) -> dict:
     return d
 
 
-def _when(value, now=None):
+def _parse(value, now=None, label: str = "time") -> datetime | None:
+    """Parse an optional explicit time; bad input is an error, never ignored."""
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
         return value.replace(second=0, microsecond=0)
     got = parse_when(str(value), now)
-    return got.replace(second=0, microsecond=0) if got else None
+    if got is None:
+        raise WriteError(f"{label} must be HH:MM, YYYY-MM-DD HH:MM or YYYYMONDD HH:MM")
+    return got.replace(second=0, microsecond=0)
+
+
+def _finish(start: datetime, end: datetime) -> datetime:
+    """An earlier end time means overnight; more than a day is a mistake."""
+    if end < start:
+        end += timedelta(days=1)
+    if end - start > timedelta(hours=24):
+        raise WriteError("a time entry cannot be longer than 24 hours")
+    return end
 
 
 def start(root: Path, user: str, job: str, description: str = "",
@@ -48,7 +60,7 @@ def start(root: Path, user: str, job: str, description: str = "",
     job = str(job or "").strip()
     if not job or "#" in job or any(c.isspace() for c in job):
         raise WriteError("a job code must be non-empty text without spaces or #")
-    at = _when(at, now) or now.replace(second=0, microsecond=0)
+    at = _parse(at, now, "start time") or now.replace(second=0, microsecond=0)
     if at > now + timedelta(minutes=5):
         raise WriteError(f"{at:%d %b %Y %H:%M} is in the future")
     db = _db(root)
@@ -80,12 +92,10 @@ def stop(root: Path, user: str, at=None, now=None,
     if not rows:
         raise WriteError("no timer is running")
     row = rows[0]
-    end = _when(at, now) or now.replace(second=0, microsecond=0)
+    end = _parse(at, now, "stop time") or now.replace(second=0, microsecond=0)
     if end > now + timedelta(minutes=5):
         raise WriteError(f"{end:%d %b %Y %H:%M} is in the future")
-    start_dt = datetime.fromisoformat(row["start"])
-    if end.replace(second=0, microsecond=0) < start_dt.replace(second=0, microsecond=0):
-        end += timedelta(days=1)   # crossed midnight
+    end = _finish(datetime.fromisoformat(row["start"]), end)
     desc = row["description"] if description is None else description.strip()
     db.execute("UPDATE entries SET end=?, description=? WHERE id=?",
                end.strftime("%Y-%m-%dT%H:%M"), desc, row["id"])
@@ -133,10 +143,12 @@ def edit(root: Path, user: str, ref: str, *, job: str | None = None,
         raise WriteError(f"status must be one of {', '.join(STATUSES)}")
     new_start = datetime.fromisoformat(row["start"])
     if start:
-        new_start = _when(start, new_start) or new_start
+        new_start = _parse(start, new_start, "start time") or new_start
     new_end = datetime.fromisoformat(row["end"]) if row["end"] else None
     if end is not None:
-        new_end = _when(end, new_start) if str(end).strip() else None
+        new_end = _parse(end, new_start, "end time") if str(end).strip() else None
+    if new_end:
+        new_end = _finish(new_start, new_end)
     db.execute("UPDATE entries SET job=?, description=?, start=?, end=?, status=? WHERE id=?",
                new_job, new_desc, new_start.strftime("%Y-%m-%dT%H:%M"),
                new_end.strftime("%Y-%m-%dT%H:%M") if new_end else None, new_status, ident)
@@ -161,12 +173,11 @@ def delete(root: Path, user: str, ref: str) -> None:
 def add(root: Path, user: str, job: str, description: str, start: str, end: str,
         status: str = "pending", now=None) -> tuple[str, int]:
     now = now or datetime.now()
-    a = _when(start, now)
-    b = _when(end, now)
+    a = _parse(start, now, "start time")
+    b = _parse(end, now, "end time")
     if a is None or b is None:
         raise WriteError("both start and end must be real times")
-    if b < a:
-        b += timedelta(days=1)
+    b = _finish(a, b)
     if a > now + timedelta(minutes=5):
         raise WriteError(f"{a:%d %b %Y %H:%M} is in the future")
     db = _db(root)
