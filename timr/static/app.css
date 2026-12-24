@@ -55,7 +55,7 @@ h2 { font-size: 17px; margin: 0 0 12px; }
   color: var(--muted); font-weight: 700; margin: 0; }
 .desc { color: #555c54; margin: 0 0 8px; }
 .elapsed { font: 600 22px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--accent); margin: 0 0 16px; }
-.status { display: block; width: 100%; }
+.status { display: block; width: 100%; max-width: 520px; margin-inline: auto; }
 .status-main { width: 100%; }
 .status .stack { max-width: 100%; }
 .active-list { display: grid; gap: 12px; }
