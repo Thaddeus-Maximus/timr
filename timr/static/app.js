@@ -21,7 +21,8 @@
       return r.json().then(function (j) { return { status: r.status, json: j }; });
     }).then(function (res) {
       if (res.status >= 200 && res.status < 300 && res.json.ok) {
-        location.reload();
+        if (res.json.url) location.href = res.json.url;
+        else location.reload();
         return;
       }
       if (banner) {

@@ -42,3 +42,25 @@ def test_ajax_save_error_is_json_without_losing_data(seeded):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_ajax_bill_selected_returns_new_bill_url(seeded):
+    from timr.writes_billing import save_client
+    save_client(seeded, "THF", {"prefixes": ["THF"], "rate": 100})
+    app = App(Timer(seeded))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+    port = httpd.server_address[1]
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    try:
+        data = urllib.parse.urlencode({"refs": "e1"}).encode()
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/bills/new", data=data,
+            headers={"X-timr-ajax": "1", "Cookie": "timr_user=Thad"})
+        with urllib.request.urlopen(req) as resp:
+            body = json.loads(resp.read())
+        assert body["ok"] is True and body["url"].startswith("/bills/")
+        assert app.timer.bill(body["url"].rsplit("/", 2)[-2])["entries"] == [1]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
