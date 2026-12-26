@@ -185,22 +185,4 @@
   }
   tick();
   setInterval(tick, 1000);
-
-  // Catch a timer started or stopped from another tab or the CLI, and a switch
-  // of person made elsewhere, without waiting for a manual refresh.
-  var status = document.getElementById("status");
-  if (status) {
-    var current = status.dataset.open || "";
-    var currentUser = status.dataset.user || "";
-    setInterval(function () {
-      fetch("/api/status", { cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (!d) return;
-          var open = d.open ? String(d.open.line) : "";
-          if (d.user !== currentUser || open !== current) location.reload();
-        })
-        .catch(function () {});
-    }, 20000);
-  }
 })();
