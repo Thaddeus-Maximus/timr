@@ -144,7 +144,9 @@
     var tbody = table.tBodies[0];
     if (!tbody) return;
     var headers = Array.prototype.slice.call(table.querySelectorAll("th[data-sortkey]"));
-    var currentKey = null, direction = 1;
+    var def = headers.find(function (h) { return h.dataset.defaultDesc; });
+    var currentKey = def ? def.dataset.sortkey : null;
+    var direction = def ? -1 : 1;
     headers.forEach(function (th) {
       th.classList.add("sortable");
       th.addEventListener("click", function () {

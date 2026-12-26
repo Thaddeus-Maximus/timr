@@ -286,6 +286,7 @@ class App:
                          "job": x["client"] or x["vehicle"], "description": x["description"],
                          "status": x["status"], "bill": x["bill"],
                          "receipt": "", "href": f"/mileage/{x['id']}/edit"})
+        rows.sort(key=lambda r: (r["sort_date"], r["ref"]), reverse=True)
         return self.page("records.html", user=user, rows=rows,
                          clients=self.timer.clients(), job=job, status=status, q=q,
                          back="/records?" + urlencode({k: v for k, v in query.items() if v}),

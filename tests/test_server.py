@@ -111,6 +111,16 @@ def test_settings_page_and_save(root):
     assert cfg.business()["name"] == "Me"
 
 
+def test_records_default_latest_first(seeded):
+    from timr.writes_billing import create_item
+    app = _app(seeded)
+    item_ref, _ = create_item(seeded, {"date": "2026-12-10", "description": "New bolts",
+                                       "client": "THF", "amount": 5})
+    html = app.dispatch("GET", "/records", {}, Form({}), {}, user="Thad")
+    assert html.index(f'value="{item_ref}"') < html.index('value="e3"') < html.index('value="e1"')
+    assert 'data-default-desc="1"' in html
+
+
 def test_records_uses_sortable_date_keys(seeded):
     app = _app(seeded)
     html = app.dispatch("GET", "/records", {}, Form({}), {}, user="Thad")
